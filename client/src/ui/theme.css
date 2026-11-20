@@ -74,6 +74,9 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 @media print {
   body { background: #fff !important; background-image: none !important; }
+  /* The admin sidebar is hidden in print, but the space kept for it (an inline padding-left) stayed and pushed every printed
+     paper into the right half of the page with narrow, broken columns. */
+  .admin-shell-content { padding-left: 0 !important; padding-right: 0 !important; }
 }
 
 /* ───────────── App-wide refinement of the existing Tailwind screens ─────────────

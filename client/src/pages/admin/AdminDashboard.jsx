@@ -1,6 +1,6 @@
 import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../../context/AuthContext';
-import { useNavigate, Routes, Route } from 'react-router-dom';
+import { useNavigate, useSearchParams, Routes, Route } from 'react-router-dom';
 import { Trash2, Eye, Clock, ChevronDown, Search, AlertCircle, FilePlus2, Zap, ClipboardList, Database, Target, ArrowRight, FolderOpen, Pencil, Check, ArrowDownUp, Star, Folder, LayoutGrid, List, X, Trophy, BookOpen, BarChart3, Atom, FlaskConical, Sigma, Dna, Leaf, PawPrint } from 'lucide-react';
 import { motion, LayoutGroup } from 'framer-motion';
 import { AnimatedNumber, SPRING } from '../../ui/motion';
@@ -57,6 +57,7 @@ import DraftsStrip from '../../ui/DraftsStrip';
 const DashboardHome = ({ view = 'home' }) => {
     const { user, logout } = useContext(AuthContext);
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
 
     // Subject Directory strictly PCMB
     const subjects = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Botany', 'Zoology'];
@@ -146,8 +147,8 @@ const DashboardHome = ({ view = 'home' }) => {
         }
     });
 
-    // Active selected exam ID (defaults to first exam when loaded)
-    const [selectedExamId, setSelectedExamId] = useState(null);
+    // Active selected exam ID (defaults to first exam when loaded; ?exam=<id> opens that exam, e.g. on return from the paper wizard)
+    const [selectedExamId, setSelectedExamId] = useState(() => searchParams.get('exam') || null);
 
     // Automatically set default selected exam when list loads
     useEffect(() => {

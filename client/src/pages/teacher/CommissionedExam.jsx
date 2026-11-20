@@ -12,6 +12,7 @@ import { AnimatePresence } from 'framer-motion';
 import { StepSidebar } from '../../ui/motion/StepSidebar';
 import { MotionRoot, StepTransition, StatusIsland, useIsland, BalanceDock, PaperSeal, CommandPalette, useCommandShortcut } from '../../ui/motion';
 import { extractOptionsIfMissing } from '../../utils/sanitize';
+import { distributeQuotas } from '../../utils/chapterQuotas';
 import { EXAM_PATTERNS, getQCategory, isCetQ, normalizeSubjectName } from './commissioned/examPatterns';
 
 export { getQCategory, isCetQ } from './commissioned/examPatterns';
@@ -279,15 +280,17 @@ export default function CommissionedExam() {
     const handleDistributeEvenly = (targetTotal = null) => {
         if (selectedChapters.length === 0) return;
         const total = targetTotal || targetQuestionCount || (patternConfig.defaultTotal || 30);
-        const count = selectedChapters.length;
-        const base = Math.floor(total / count);
-        const remainder = total % count;
+        setChapterQuotas(distributeQuotas(selectedChapters, total));
+    };
 
-        const newQuotas = {};
-        selectedChapters.forEach((ch, idx) => {
-            newQuotas[ch] = base + (idx < remainder ? 1 : 0);
-        });
-        setChapterQuotas(newQuotas);
+    // Typing a new total re-spreads it over the chapters at once, keeping the teacher's own weighting (10/5/5 stays 2:1:1);
+    // the chapter counts always add up to the total.
+    const handleTotalChange = (raw) => {
+        const value = raw === '' ? '' : (parseInt(raw, 10) || 0);
+        setTargetQuestionCount(value);
+        if (value !== '' && value >= 1 && selectedChapters.length > 0) {
+            setChapterQuotas(prev => distributeQuotas(selectedChapters, value, prev));
+        }
     };
 
     // Sync Step 5 type allocations to match the Step 4 chapter total
@@ -923,10 +926,17 @@ export default function CommissionedExam() {
                 ? await api.put(`/api/papers/${savedPaperId}`, paperData)
                 : await api.post('/api/papers', paperData);
             const newId = res.data?._id || res.data?.id || savedPaperId;
+            // stop automatic draft saving first: setting the paper id changes the snapshot, which would re-create the draft 1.5 s later
+            setDraftReady(false);
+            await clearDraft();
             if (newId) setSavedPaperId(String(newId));
-            setSealShow(true);
             island.show('success', `Saved to your papers${newId ? ` · #${newId}` : ''}`);
-            clearDraft();
+            if (paramExamId) {
+                // a subject paper of a commissioned exam: go straight back to that exam's subject cards
+                navigate(embedded ? `/admin/dashboard/commissioned-exams?exam=${encodeURIComponent(paramExamId)}` : homePath);
+                return;
+            }
+            setSealShow(true);
         } catch (err) {
             console.error('Error saving paper:', err);
             island.show('error', 'Could not save the paper. Check the details and try again.');
@@ -1778,10 +1788,7 @@ export default function CommissionedExam() {
                                     type="number"
                                     min="1"
                                     value={targetQuestionCount}
-                                    onChange={(e) => {
-                                        const raw = e.target.value;
-                                        setTargetQuestionCount(raw === '' ? '' : (parseInt(raw, 10) || 0));
-                                    }}
+                                    onChange={(e) => handleTotalChange(e.target.value)}
                                     onBlur={() => {
                                         if (targetQuestionCount === '' || isNaN(targetQuestionCount) || Number(targetQuestionCount) < 1) {
                                             setTargetQuestionCount(totalChapterQuestions > 0 ? totalChapterQuestions : (patternConfig.defaultTotal || 45));

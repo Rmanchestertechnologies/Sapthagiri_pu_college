@@ -121,11 +121,13 @@ async function getPaperWithQuestions(paperId) {
     const paper = pgRes.rows[0] || null;
     if (!paper) return null;
 
-    let rawQuestions = paper.questions || paper.questionObjects || [];
+    let rawQuestions = (Array.isArray(paper.questions) && paper.questions.length ? paper.questions : null)
+        || paper.question_objects || paper.questionObjects || [];
     let populatedQuestions = [];
 
     if (Array.isArray(rawQuestions) && rawQuestions.length > 0) {
-        if (typeof rawQuestions[0] === 'object' && (rawQuestions[0].questionText || rawQuestions[0].question || rawQuestions[0].answer)) {
+        const q0 = rawQuestions[0];
+        if (q0 && typeof q0 === 'object' && (q0.questionText || q0.question || q0.question_text || q0.answer || q0.correct_option || q0.correctAnswer || Array.isArray(q0.options))) {
             populatedQuestions = rawQuestions;
         } else {
             const stringIds = rawQuestions.map(q => (typeof q === 'string' ? q : (q._id || q.id))).filter(Boolean);
@@ -143,8 +145,10 @@ async function getPaperWithQuestions(paperId) {
         }
     }
 
-    if (populatedQuestions.length === 0 && Array.isArray(paper.questionObjects) && paper.questionObjects.length > 0) {
-        populatedQuestions = paper.questionObjects;
+    // the row's column is question_objects (snake case); the camel-case name never existed on a database row
+    const storedObjects = paper.question_objects || paper.questionObjects;
+    if (populatedQuestions.length === 0 && Array.isArray(storedObjects) && storedObjects.length > 0) {
+        populatedQuestions = storedObjects;
     }
 
     return {
@@ -171,28 +175,40 @@ router.get('/papers', [auth, requireOmrAccess], async (req, res) => {
 
         // Fetch from PostgreSQL
         try {
+            // Every saved paper with questions (the list used to stop at the newest 50, so older papers vanished from OMR),
+            // with its exam type so the scan screen picks the right sheet layout and marking without guessing from the title.
             let query = `
-                SELECT id, title, subject, classes, questions, created_at, status
+                SELECT id, title, subject, classes, exam_type, exam_id, created_at, updated_at, status,
+                       GREATEST(
+                           CASE WHEN jsonb_typeof(questions) = 'array' THEN jsonb_array_length(questions) ELSE 0 END,
+                           CASE WHEN jsonb_typeof(question_objects) = 'array' THEN jsonb_array_length(question_objects) ELSE 0 END
+                       ) AS question_count
                 FROM public.papers
+                WHERE COALESCE(is_assignment, FALSE) = FALSE
             `;
             const params = [];
             if (user.role !== 'admin') {
-                query += ` WHERE teacher_id::text = $1 OR status IN ('Approved', 'Submitted')`;
+                query += ` AND (teacher_id::text = $1 OR created_by::text = $1 OR author_id::text = $1 OR status IN ('Approved', 'Submitted'))`;
                 params.push(user.id.toString());
             }
-            query += ` ORDER BY created_at DESC LIMIT 50;`;
+            query += ` ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1000;`;
 
             const pgRes = await pool.query(query, params);
-            papersList = pgRes.rows.map(r => ({
-                id: String(r.id),
-                _id: String(r.id),
-                title: r.title || 'Untitled Paper',
-                subject: r.subject || 'General',
-                classes: Array.isArray(r.classes) ? r.classes : (r.classes ? [r.classes] : []),
-                questionCount: Array.isArray(r.questions) ? r.questions.length : 0,
-                status: r.status || 'Approved',
-                createdAt: r.created_at
-            }));
+            papersList = pgRes.rows
+                .map(r => ({
+                    id: String(r.id),
+                    _id: String(r.id),
+                    title: r.title || 'Untitled Paper',
+                    subject: r.subject || 'General',
+                    classes: Array.isArray(r.classes) ? r.classes : (r.classes ? [r.classes] : []),
+                    examType: omrExamType(r.exam_type, r.title),
+                    examId: r.exam_id ? String(r.exam_id) : null,
+                    questionCount: Number(r.question_count) || 0,
+                    status: r.status || 'Approved',
+                    createdAt: r.created_at,
+                    updatedAt: r.updated_at || r.created_at
+                }))
+                .filter(p => p.questionCount > 0); // an empty paper has nothing to grade against
         } catch (pgErr) {
             console.warn('[OMR] Postgres papers fetch notice:', pgErr.message);
         }
@@ -203,6 +219,17 @@ router.get('/papers', [auth, requireOmrAccess], async (req, res) => {
         return res.status(500).json({ msg: 'Failed to load QPG papers.' });
     }
 });
+
+/**
+ * The OMR sheet family of a paper: 'KCET', 'JEE' or 'NEET'. The stored exam type is the authority; the title is only a
+ * fallback for old rows without one. (The answer letters used to be chosen by looking for 'JEE' among the paper's
+ * classes, which never matched, so JEE keys were written as 1-4 instead of A-D.)
+ */
+function omrExamType(examType, title = '') {
+    const t = `${examType || ''}`.toUpperCase();
+    const pick = (s) => (s.includes('JEE') ? 'JEE' : s.includes('NEET') ? 'NEET' : s.includes('CET') ? 'KCET' : '');
+    return pick(t) || pick(String(title || '').toUpperCase()) || 'NEET';
+}
 
 // Answer parsing lives in services/pqrsKeys.js so the OMR evaluator and the PQRS key builder cannot drift apart.
 const parseAnswerIndicesServer = parseAnswerIndices;
@@ -235,8 +262,8 @@ router.get('/papers/:id/key', [auth, requireOmrAccess], async (req, res) => {
             return res.status(404).json({ msg: 'Question paper not found.' });
         }
 
-        const paperClasses = paperData.paper.classes || [];
-        const isJee = Array.isArray(paperClasses) && paperClasses.some(c => String(c).toUpperCase() === 'JEE');
+        const paperExamType = omrExamType(paperData.paper.exam_type, paperData.paper.title);
+        const isJee = paperExamType === 'JEE';
 
         const questions = paperData.questions.map((q, idx) => {
             const rawAns = q.correct_option || q.answer || q.correctAnswer || ''; // the option letter is the authority (see cbtScoring)
@@ -275,6 +302,7 @@ router.get('/papers/:id/key', [auth, requireOmrAccess], async (req, res) => {
         return res.json({
             paperId: String(paperData.paper.id || paperData.paper._id),
             title: paperData.paper.title,
+            examType: paperExamType,
             subject: paperData.paper.subject,
             totalQuestions: questions.length,
             subjects,
@@ -347,7 +375,7 @@ router.post('/scan', [auth, requireOmrAccess, upload.array('sheets', 100)], asyn
         return res.status(503).json({ msg: 'OMR scanning is not available on this server. ' + runtime.reason });
     }
 
-    const { paperId, examType = 'NEET', correctMarks, wrongMarks, blankMarks } = req.body;
+    const { paperId, examType: requestedExamType, correctMarks, wrongMarks, blankMarks } = req.body;
     if (!paperId) {
         // Clean up uploaded files
         files.forEach(f => { try { fs.unlinkSync(f.path); } catch(e){} });
@@ -362,8 +390,10 @@ router.post('/scan', [auth, requireOmrAccess, upload.array('sheets', 100)], asyn
             return res.status(404).json({ msg: 'Selected QPG paper not found or has no questions.' });
         }
 
-        const paperClasses = paperData.paper.classes || [];
-        const isJee = Array.isArray(paperClasses) && paperClasses.some(c => String(c).toUpperCase() === 'JEE');
+        const paperExamType = omrExamType(paperData.paper.exam_type, paperData.paper.title);
+        const isJee = paperExamType === 'JEE';
+        // the sheet layout the teacher chose on the scan screen; without one, the paper's own exam type
+        const examType = requestedExamType || paperExamType;
 
         const questions = paperData.questions.map((q, idx) => {
             const rawAns = q.correct_option || q.answer || q.correctAnswer || ''; // the option letter is the authority (see cbtScoring)

@@ -195,3 +195,10 @@ test('empty and missing papers are handled', () => {
     assert.equal(generatePaperSet(null, 'Q'), null);
     assert.deepEqual(generatePaperSet({ questions: [] }, 'Q').questions, []);
 });
+
+test('a title already ending in a set name is not printed twice ("SET P - SET P")', () => {
+    const qs = [{ _id: 'a', questionText: 'Q?', options: ['1', '2', '3', '4'], correct_option: 'A', subject: 'Chemistry' }];
+    assert.equal(generatePaperSet({ title: 'ii puc neet chem - SET P', questions: qs }, 'P').title, 'ii puc neet chem - SET P');
+    assert.equal(generatePaperSet({ title: 'Mock - SET P - SET P', questions: qs }, 'Q').title, 'Mock - SET Q');
+    assert.equal(generatePaperSet({ title: 'Plain title', questions: qs }, 'R').title, 'Plain title - SET R');
+});

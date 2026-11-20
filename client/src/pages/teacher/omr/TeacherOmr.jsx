@@ -3,6 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../../api';
 import { AuthContext } from '../../../context/AuthContext';
 
+// "tral · CET · Physics · 60 Qs · 20 Nov": several papers often share a title, so exam, subject, size and date tell them apart.
+const paperOptionLabel = (p) => {
+    const when = p.updatedAt || p.createdAt;
+    const date = when ? new Date(when).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+    return [p.title, p.examType === 'KCET' ? 'CET' : p.examType, p.subject, `${p.questionCount} Qs`, date].filter(Boolean).join(' · ');
+};
+
 const TeacherOmr = () => {
     const { user } = useContext(AuthContext);
     const navigate = useNavigate();
@@ -95,16 +102,12 @@ const TeacherOmr = () => {
                 const res = await api.get(`/api/omr/papers/${selectedPaperId}/key`);
                 setPaperKeyData(res.data);
 
-                // Auto-detect exam type from paper title / classes / type
+                // The paper's own exam type (from the server) picks the sheet layout and the marking; the title is only a fallback.
                 const paperObj = papers.find(p => String(p.id || p._id) === String(selectedPaperId));
-                const titleStr = `${paperObj?.title || ''} ${(paperObj?.classes || []).join(' ')} ${res.data?.paper?.examType || ''}`.toUpperCase();
-                if (titleStr.includes('KCET') || titleStr.includes('CET')) {
-                    handleExamTypeChange('KCET');
-                } else if (titleStr.includes('JEE')) {
-                    handleExamTypeChange('JEE');
-                } else if (titleStr.includes('NEET')) {
-                    handleExamTypeChange('NEET');
-                }
+                const known = res.data?.examType || paperObj?.examType;
+                const titleStr = `${paperObj?.title || ''}`.toUpperCase();
+                const detected = known || (titleStr.includes('JEE') ? 'JEE' : titleStr.includes('NEET') ? 'NEET' : titleStr.includes('CET') ? 'KCET' : '');
+                if (detected) handleExamTypeChange(detected);
             } catch (err) {
                 console.error('Failed to load answer key:', err);
                 setPaperKeyData(null);
@@ -434,7 +437,7 @@ const TeacherOmr = () => {
                                         >
                                             {papers.map((p) => (
                                                 <option key={p.id || p._id} value={p.id || p._id}>
-                                                    {p.title} ({p.subject} • {p.questionCount}Q)
+                                                    {paperOptionLabel(p)}
                                                 </option>
                                             ))}
                                         </select>

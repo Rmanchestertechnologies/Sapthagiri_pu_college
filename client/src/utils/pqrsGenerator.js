@@ -251,7 +251,9 @@ export function generatePaperSet(paper, setName = 'P', startQNo = 1) {
             break;
     }
 
-    const baseTitle = paper.pqrsApplied && paper.pqrsBaseTitle !== undefined ? paper.pqrsBaseTitle : paper.title;
+    // A title saved from a set preview can already end in " - SET P"; strip any such ending so it never prints "SET P - SET P".
+    const rawTitle = paper.pqrsApplied && paper.pqrsBaseTitle !== undefined ? paper.pqrsBaseTitle : paper.title;
+    const baseTitle = typeof rawTitle === 'string' ? rawTitle.replace(/(\s*[-–—]\s*SET\s+[PQRS])+\s*$/i, '') : rawTitle;
 
     return {
         ...paper,
