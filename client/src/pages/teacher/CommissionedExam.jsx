@@ -80,7 +80,8 @@ export default function CommissionedExam() {
     // Step 4: Questions from each chapter how many questions (UNLIMITED CAPACITY)
     // chapterQuotas: { [chapterName]: number }
     const [chapterQuotas, setChapterQuotas] = useState({});
-    const [targetQuestionCount, setTargetQuestionCount] = useState(30);
+    // No preset: the teacher types how many questions this paper has (NEET/JEE/CET no longer force 45/25/60).
+    const [targetQuestionCount, setTargetQuestionCount] = useState('');
 
     // Step 5: From each type how many questions (Defaults strictly to 100% MCQs for NEET & CET)
     // typeAllocations: { mcq: number, ar: number, match: number, diag: number, stmt: number, numerical: number }
@@ -142,6 +143,7 @@ export default function CommissionedExam() {
     const [settings, setSettings] = useState({
         ...DEFAULT_SETTINGS,
         optionFormat: 'numeric', // 1, 2, 3, 4 default
+        marksPerQuestion: (EXAM_PATTERNS[paramExamType || 'NEET'] || EXAM_PATTERNS.NEET).marksPerQ || 1,
     });
     const [activeTemplate, setActiveTemplate] = useState(null);
     const [showAnswerKey, setShowAnswerKey] = useState(false);
@@ -168,10 +170,19 @@ export default function CommissionedExam() {
 
     const patternConfig = EXAM_PATTERNS[selectedExamPattern] || EXAM_PATTERNS.NEET;
 
+    // Marks per question: one editable value (Step 4 and the preview settings), used everywhere marks are shown or saved.
+    const marksPerQ = (() => {
+        const n = Number(settings?.marksPerQuestion);
+        return Number.isFinite(n) && n > 0 ? n : (patternConfig.marksPerQ || 1);
+    })();
+
+    // Choosing another exam pattern starts its marks at that pattern's usual value; the teacher can change it.
+    const firstPatternRun = useRef(true);
+    const keepMarksOnce = useRef(false); // a restored draft brings its own marks
     useEffect(() => {
-        if (patternConfig?.defaultTotal) {
-            setTargetQuestionCount(patternConfig.defaultTotal);
-        }
+        if (firstPatternRun.current || keepMarksOnce.current) { firstPatternRun.current = false; keepMarksOnce.current = false; return; }
+        setSettings(s => ({ ...s, marksPerQuestion: patternConfig.marksPerQ || 1 }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedExamPattern]);
 
     // Sum of questions from all chapters (UNLIMITED CAPACITY)
@@ -279,7 +290,8 @@ export default function CommissionedExam() {
     // Step 4: Auto-distribute evenly across selected chapters (custom target or pattern default)
     const handleDistributeEvenly = (targetTotal = null) => {
         if (selectedChapters.length === 0) return;
-        const total = targetTotal || targetQuestionCount || (patternConfig.defaultTotal || 30);
+        const total = parseInt(targetTotal || targetQuestionCount, 10) || 0;
+        // no total typed yet: every chapter starts at 0 and the teacher sets the counts
         setChapterQuotas(distributeQuotas(selectedChapters, total));
     };
 
@@ -294,44 +306,25 @@ export default function CommissionedExam() {
     };
 
     // Sync Step 5 type allocations to match the Step 4 chapter total
-    const syncTypesToChapterTotal = (forceAllMcq = false) => {
-        const target = totalChapterQuestions > 0 ? totalChapterQuestions : 45;
-        const isJEE = selectedExamPattern === 'JEE';
-        
-        let numQs = isJEE ? Math.min(5, Math.floor(target * 0.2)) : 0;
-        let remaining = target - numQs;
-
-        // Strictly 100% Single Correct MCQs for NEET & CET (unless faculty explicitly chooses mixed)
-        if (forceAllMcq || selectedExamPattern === 'NEET' || selectedExamPattern === 'CET') {
-            setTypeAllocations({
-                mcq: remaining,
-                ar: 0,
-                match: 0,
-                diag: 0,
-                stmt: 0,
-                numerical: numQs,
-            });
-            return;
-        }
-
-        const mcqQs = Math.max(0, Math.round(remaining * 0.7));
-        const arQs = Math.max(0, Math.round(remaining * 0.1));
-        const matchQs = Math.max(0, Math.round(remaining * 0.08));
-        const diagQs = Math.max(0, Math.round(remaining * 0.06));
-        const stmtQs = Math.max(0, target - (mcqQs + arQs + matchQs + diagQs + numQs));
-
-        setTypeAllocations({
-            mcq: mcqQs,
-            ar: arQs,
-            match: matchQs,
-            diag: diagQs,
-            stmt: stmtQs,
-            numerical: numQs,
+    // No preset split (JEE no longer gets 5 numericals forced in): the counts the teacher already typed for the other
+    // types (numericals included) are kept, and Single Correct MCQ takes whatever is left of the chapter total.
+    const syncTypesToChapterTotal = () => {
+        const target = Math.max(0, totalChapterQuestions);
+        setTypeAllocations(prev => {
+            const others = ['ar', 'match', 'diag', 'stmt', ...(patternConfig.supportsNumerical ? ['numerical'] : [])];
+            const kept = { ar: 0, match: 0, diag: 0, stmt: 0, numerical: 0 };
+            let used = 0;
+            for (const k of others) {
+                const n = Math.min(Math.max(0, parseInt(prev?.[k], 10) || 0), target - used);
+                kept[k] = n;
+                used += n;
+            }
+            return { mcq: target - used, ...kept };
         });
     };
 
     const setAllMCQPreset = () => {
-        const target = totalChapterQuestions > 0 ? totalChapterQuestions : 45;
+        const target = Math.max(0, totalChapterQuestions);
         setTypeAllocations({
             mcq: target,
             ar: 0,
@@ -343,10 +336,10 @@ export default function CommissionedExam() {
     };
 
     const setBalancedMixPreset = () => {
-        const target = totalChapterQuestions > 0 ? totalChapterQuestions : 45;
-        const isJEE = selectedExamPattern === 'JEE';
-        let numQs = isJEE ? Math.min(5, Math.floor(target * 0.2)) : 0;
-        let remaining = target - numQs;
+        const target = Math.max(0, totalChapterQuestions);
+        // numericals stay at the count the teacher chose (JEE only); the mix is spread over the rest
+        const numQs = patternConfig.supportsNumerical ? Math.min(target, Math.max(0, parseInt(typeAllocations.numerical, 10) || 0)) : 0;
+        const remaining = target - numQs;
 
         const mcqQs = Math.max(0, Math.round(remaining * 0.7));
         const arQs = Math.max(0, Math.round(remaining * 0.1));
@@ -914,7 +907,7 @@ export default function CommissionedExam() {
                 questions: selectedQuestions.map((q, idx) => ({ ...q, questionNumber: idx + 1 })),
                 questionObjects: selectedQuestions.map((q, idx) => ({ ...q, questionNumber: idx + 1 })),
                 totalQuestions: selectedQuestions.length,
-                totalMarks: selectedQuestions.length * patternConfig.marksPerQ,
+                totalMarks: selectedQuestions.length * marksPerQ,
                 status: 'Draft',
                 settings,
                 metadata: { pqrsSeed },
@@ -989,7 +982,7 @@ export default function CommissionedExam() {
                 classes: ['11', '12'],
                 questions: mergedQuestions,
                 totalQuestions: mergedQuestions.length,
-                totalMarks: mergedQuestions.reduce((sum, q) => sum + (q.marks || patternConfig.marksPerQ), 0),
+                totalMarks: mergedQuestions.reduce((sum, q) => sum + (q.marks || marksPerQ), 0),
                 status: 'Completed',
                 settings,
             };
@@ -1056,9 +1049,6 @@ export default function CommissionedExam() {
 
     const currentPaperObject = useMemo(() => {
         const rawType = String(selectedExamPattern || '').toUpperCase();
-        const marksPerQ = settings?.marksPerQuestion !== undefined
-            ? Number(settings.marksPerQuestion)
-            : (patternConfig.marksPerQ || (rawType.includes('CET') || rawType.includes('ASSIGNMENT') ? 1 : 4));
         const totalMarks = selectedQuestions.length * marksPerQ;
         const defaultDuration = rawType.includes('NEET') ? '200 Minutes' : (rawType.includes('JEE') ? '180 Minutes' : '80 Minutes');
         const effectiveDuration = settings?.duration || (settings?.durationMinutes ? `${settings.durationMinutes} Minutes` : defaultDuration);
@@ -1077,7 +1067,7 @@ export default function CommissionedExam() {
             institutionName: 'SAPTHAGIRI PU COLLEGE',
             subHeader: 'DEPARTMENT OF PRE-UNIVERSITY EDUCATION, KARNATAKA',
         };
-    }, [savedPaperId, pqrsSeed, examTitle, selectedSubject, selectedExamPattern, selectedClass, selectedQuestions, settings?.duration, settings?.durationMinutes, settings?.marksPerQuestion, patternConfig]);
+    }, [savedPaperId, pqrsSeed, examTitle, selectedSubject, selectedExamPattern, selectedClass, selectedQuestions, settings?.duration, settings?.durationMinutes, settings?.marksPerQuestion, patternConfig, marksPerQ]);
 
     // The MASTER paper is what gets passed down. PaperRenderer, A4AnswerKey and A4SolutionKey each
     // derive the active P/Q/R/S set from it themselves; handing them an already-permuted paper made
@@ -1137,9 +1127,9 @@ export default function CommissionedExam() {
     const draftSnapshot = useMemo(() => ({
         currentStep, selectedExamPattern, selectedSubject, selectedClass, examTitle, fetchMode,
         selectedChapters, selectedConcepts, chapterQuotas, targetQuestionCount, typeAllocations, difficultyDistribution,
-        selectedQuestions, savedPaperId,
+        selectedQuestions, savedPaperId, marksPerQuestion: settings.marksPerQuestion,
     }), [currentStep, selectedExamPattern, selectedSubject, selectedClass, examTitle, fetchMode, selectedChapters, selectedConcepts,
-        chapterQuotas, targetQuestionCount, typeAllocations, difficultyDistribution, selectedQuestions, savedPaperId]);
+        chapterQuotas, targetQuestionCount, typeAllocations, difficultyDistribution, selectedQuestions, savedPaperId, settings.marksPerQuestion]);
 
     const hasProgress = (snap) => (snap.selectedChapters && snap.selectedChapters.length > 0) || (snap.selectedQuestions && snap.selectedQuestions.length > 0) || (snap.currentStep || 1) > 2;
 
@@ -1189,7 +1179,11 @@ export default function CommissionedExam() {
 
     const applyDraft = (d) => {
         const st = d.state || {};
-        if (st.selectedExamPattern) setSelectedExamPattern(st.selectedExamPattern);
+        if (st.selectedExamPattern) {
+            if (Number(st.marksPerQuestion) > 0 && st.selectedExamPattern !== selectedExamPattern) keepMarksOnce.current = true;
+            setSelectedExamPattern(st.selectedExamPattern);
+        }
+        if (Number(st.marksPerQuestion) > 0) setSettings(s => ({ ...s, marksPerQuestion: Number(st.marksPerQuestion) }));
         if (st.selectedSubject) setSelectedSubject(st.selectedSubject);
         if (st.selectedClass) setSelectedClass(st.selectedClass);
         if (st.examTitle !== undefined) setExamTitle(st.examTitle);
@@ -1252,7 +1246,7 @@ export default function CommissionedExam() {
         cls: selectedClass === 'Both' ? 'Class 11 + 12' : (selectedClass ? `Class ${selectedClass}` : ''),
         chapters: selectedChapters.length,
         questions: sidebarQuestions,
-        marks: sidebarQuestions * (patternConfig.marksPerQ || 0),
+        marks: sidebarQuestions * marksPerQ,
     };
 
     return (
@@ -1319,7 +1313,7 @@ export default function CommissionedExam() {
                     <BalanceDock
                         count={currentStep === 4 ? totalChapterQuestions : totalTypeQuestions}
                         target={currentStep === 4 ? (targetQuestionCount || 0) : totalChapterQuestions}
-                        marksPerQ={patternConfig.marksPerQ}
+                        marksPerQ={marksPerQ}
                     />
                 )}
             </AnimatePresence>
@@ -1780,7 +1774,7 @@ export default function CommissionedExam() {
                                 </p>
                             </div>
 
-                            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-2 px-3 shadow-2xs">
+                            <div className="flex flex-wrap items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-2 px-3 shadow-2xs">
                                 <label className="text-xs font-black text-navy whitespace-nowrap">
                                     Total Questions Desired:
                                 </label>
@@ -1791,11 +1785,31 @@ export default function CommissionedExam() {
                                     onChange={(e) => handleTotalChange(e.target.value)}
                                     onBlur={() => {
                                         if (targetQuestionCount === '' || isNaN(targetQuestionCount) || Number(targetQuestionCount) < 1) {
-                                            setTargetQuestionCount(totalChapterQuestions > 0 ? totalChapterQuestions : (patternConfig.defaultTotal || 45));
+                                            setTargetQuestionCount(totalChapterQuestions > 0 ? totalChapterQuestions : '');
                                         }
                                     }}
                                     className="w-20 text-center font-black text-xs py-1.5 px-2 border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-gold text-navy"
-                                    placeholder="e.g. 25, 50"
+                                    placeholder="e.g. 15"
+                                    aria-label="Total questions"
+                                />
+                                <label className="text-xs font-black text-navy whitespace-nowrap ml-1">
+                                    Marks / Question:
+                                </label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={settings.marksPerQuestion}
+                                    onChange={(e) => {
+                                        const raw = e.target.value;
+                                        setSettings(s => ({ ...s, marksPerQuestion: raw === '' ? '' : (parseInt(raw, 10) || 0) }));
+                                    }}
+                                    onBlur={() => {
+                                        if (settings.marksPerQuestion === '' || isNaN(settings.marksPerQuestion) || Number(settings.marksPerQuestion) < 1) {
+                                            setSettings(s => ({ ...s, marksPerQuestion: patternConfig.marksPerQ || 1 }));
+                                        }
+                                    }}
+                                    className="w-16 text-center font-black text-xs py-1.5 px-2 border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-gold text-navy"
+                                    aria-label="Marks per question"
                                 />
                                 <button
                                     type="button"
@@ -1856,7 +1870,7 @@ export default function CommissionedExam() {
                         <div className="bg-navy text-white p-4 rounded-2xl flex items-center justify-between shadow-md">
                             <span className="text-xs font-bold text-gold">Total Questions Across Chapters:</span>
                             <span className="text-base font-black text-white">
-                                {totalChapterQuestions} Questions (Unlimited Support)
+                                {totalChapterQuestions} Questions &middot; {totalChapterQuestions * marksPerQ} Marks
                             </span>
                         </div>
 
@@ -1931,7 +1945,7 @@ export default function CommissionedExam() {
                                 { key: 'diag', label: 'Diagrammatic Questions', desc: 'Circuits, graphs, and ray diagrams' },
                                 { key: 'stmt', label: 'Statement-Based Questions', desc: 'Statement I and Statement II' },
                                 ...(patternConfig.supportsNumerical ? [
-                                    { key: 'numerical', label: 'Numerical Questions (JEE Sec B)', desc: 'Integer value input questions strictly for JEE' }
+                                    { key: 'numerical', label: 'Numerical Questions (JEE Sec B)', desc: 'Integer-answer questions - set as many as you want' }
                                 ] : []),
                             ].map(item => (
                                 <div key={item.key} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">

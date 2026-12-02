@@ -1,10 +1,11 @@
+// No pattern fixes a question count: the teacher types the total for every paper.
+// marksPerQ is only the starting marks value; it is editable in Step 4 and in the preview settings.
 export const EXAM_PATTERNS = {
     NEET: {
         id: 'NEET',
         title: 'NEET (National Eligibility Entrance Test)',
         badge: 'Medical UG',
         subjects: ['Physics', 'Chemistry', 'Botany', 'Zoology'],
-        defaultTotal: 45,
         marksPerQ: 4,
         supportsNumerical: false,
     },
@@ -13,7 +14,6 @@ export const EXAM_PATTERNS = {
         title: 'JEE Main (Joint Entrance Examination)',
         badge: 'Engineering',
         subjects: ['Physics', 'Chemistry', 'Mathematics'],
-        defaultTotal: 25,
         marksPerQ: 4,
         supportsNumerical: true,
     },
@@ -22,7 +22,6 @@ export const EXAM_PATTERNS = {
         title: 'KCET (Karnataka Common Entrance Test)',
         badge: 'Karnataka CET',
         subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
-        defaultTotal: 60,
         marksPerQ: 1,
         supportsNumerical: false,
     },
@@ -31,7 +30,6 @@ export const EXAM_PATTERNS = {
         title: 'Institutional Assignment / Practice Paper',
         badge: 'Assignment',
         subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'All Subjects'],
-        defaultTotal: 30,
         marksPerQ: 1,
         supportsNumerical: true,
         isAssignment: true,
@@ -41,7 +39,6 @@ export const EXAM_PATTERNS = {
         title: 'Custom Single / Multi-Subject Assessment',
         badge: 'Freeform / Custom',
         subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Botany', 'Zoology'],
-        defaultTotal: 50,
         marksPerQ: 1,
         supportsNumerical: true,
     }
