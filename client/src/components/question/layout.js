@@ -455,7 +455,7 @@ const MATCH_CODE_RE = new RegExp(String.raw`^\s*${MATCH_CODE_ITEM}(?:\s*[,;]?\s*
 export function isMatchCodeOption(opt) {
     const str = String(opt && typeof opt === 'object' ? (opt.text || opt.option || '') : (opt == null ? '' : opt));
     // "A \to 2" / "A \rightarrow 2" are still plain codes; any other LaTeX (or a $) means the option is maths
-    const plain = str.replace(/ /g, ' ').replace(/\\(?:long)?(?:right)?arrow\b|\\to\b/g, '→');
+    const plain = str.replace(/\u00a0/g, ' ').replace(/\\(?:long)?(?:right)?arrow\b|\\to\b/g, '→');
     if (/[$\\]/.test(plain)) return false;
     return MATCH_CODE_RE.test(plain);
 }

@@ -11,7 +11,7 @@ const { createNotification } = require('./notifications');
 const storage = require('../services/postgresStorage');
 
 // Helper to record question usage and notify admin
-async function handlePaperFinalization(paper, user, exam = null) {
+async function handlePaperFinalization(paper, user, exam = null, { notify = true } = {}) {
     try {
         const qList = Array.isArray(paper.questions) ? paper.questions : [];
         if (qList.length > 0) {
@@ -27,7 +27,7 @@ async function handlePaperFinalization(paper, user, exam = null) {
             );
         }
 
-        if (user && user.role === 'teacher') {
+        if (notify && user && user.role === 'teacher') {
             await createNotification({
                 recipient_role: 'admin',
                 sender_id: user.id,
@@ -184,7 +184,7 @@ router.get('/proxy-image', async (req, res) => {
 // @access  Teacher / Admin
 router.post('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
     try {
-        const { examId, ...rest } = req.body;
+        const { examId, silent, ...rest } = req.body;
         const examType = req.body.examType || req.body.exam_type || (req.body.title && /CET|KCET/i.test(req.body.title) ? 'CET' : (req.body.title && /NEET/i.test(req.body.title) ? 'NEET' : 'CUSTOM'));
         const paperData = {
             ...rest,
@@ -227,7 +227,7 @@ router.post('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
         }
 
         // Record question usage & notify admin
-        await handlePaperFinalization(paper, req.user, exam);
+        await handlePaperFinalization(paper, req.user, exam, { notify: !req.body.silent });
 
         res.json(paper);
     } catch (err) {
@@ -276,6 +276,8 @@ router.get('/', [auth, checkRole(['teacher', 'admin'])], async (req, res) => {
     try {
         const teacherId = req.user.role === 'admin' ? null : req.user.id;
         const papers = await storage.getPapers(teacherId);
+        // ?light=true: the list screens only need titles, counts and progress, not every question of every paper
+        if (req.query.light === 'true') return res.json(papers.map(p => ({ ...p, questionObjects: undefined })));
         const populated = await Promise.all(papers.map(populatePaperQuestions));
         res.json(populated);
     } catch (err) {
@@ -291,6 +293,7 @@ router.get('/:id', [auth, checkRole(['teacher', 'admin'])], async (req, res) => 
     try {
         const paper = await loadPaperFor(req, res);
         if (!paper) return;
+        if (req.query.light === 'true') return res.json(paper);
 
         const populated = await populatePaperQuestions(paper);
         res.json(populated);
@@ -309,6 +312,7 @@ router.put('/:id', [auth, checkRole(['teacher', 'admin'])], async (req, res) => 
         if (!paper) return;
 
         const updateData = { ...req.body };
+        delete updateData.silent;
         // The P/Q/R/S seed is fixed when the paper is first saved; an update can never replace or drop it.
         const keepSeed = paper.metadata && paper.metadata.pqrsSeed;
         if (keepSeed) updateData.metadata = { ...(updateData.metadata || paper.metadata || {}), pqrsSeed: keepSeed };
@@ -339,8 +343,8 @@ router.put('/:id', [auth, checkRole(['teacher', 'admin'])], async (req, res) => 
             }
         }
 
-        // Record question usage & notify admin
-        await handlePaperFinalization(updated, req.user);
+        // Record question usage & notify admin (the simple paper flow saves often and sends silent: true)
+        await handlePaperFinalization(updated, req.user, null, { notify: !req.body.silent });
 
         const populated = await populatePaperQuestions(updated);
         res.json(populated);

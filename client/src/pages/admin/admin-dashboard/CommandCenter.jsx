@@ -71,7 +71,7 @@ export default function CommandCenter({ papers, exams, pinned, onTogglePin, onOp
     const pinnedPapers = papers.filter(p => pinned.has(String(p._id || p.id))).slice(0, 5);
 
     const shortcuts = [
-        { label: 'New paper', Icon: FilePlus2, to: '/admin/dashboard/create-paper', tone: 'from-emerald-500 to-teal-600' },
+        { label: 'New paper', Icon: FilePlus2, to: '/papers/new', tone: 'from-emerald-500 to-teal-600' },
         { label: 'Scan OMR', Icon: ScanLine, to: '/admin/dashboard/omr', tone: 'from-sky-500 to-blue-600' },
         { label: 'Question bank', Icon: Database, to: '/admin/dashboard/questions', tone: 'from-indigo-500 to-violet-600' },
         { label: 'Online exams', Icon: Zap, to: '/admin/dashboard/cbt-exams', tone: 'from-cyan-500 to-teal-600' },

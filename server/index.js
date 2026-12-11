@@ -215,6 +215,7 @@ if (process.env.NODE_ENV !== 'test') {
         });
         // Platform load balancers keep connections open for about 60 s; Node closes idle ones after 5 s by default, which
         // shows up as sporadic 502 errors on the next request over a reused connection.
+        startKeepAwake();
         server.keepAliveTimeout = 65 * 1000;
         server.headersTimeout = 66 * 1000;
 
@@ -237,6 +238,39 @@ if (process.env.NODE_ENV !== 'test') {
         console.error('[UNCAUGHT EXCEPTION]', err && err.stack ? err.stack : err);
         setTimeout(() => process.exit(1), 500).unref();
     });
+}
+
+/**
+ * Keep the server awake and fast.
+ * Render's free plan puts the service to sleep after 15 minutes without visitors; the first person to open the site then
+ * waits close to a minute. Every 10 minutes the server calls its own public address (RENDER_EXTERNAL_URL is set by Render;
+ * KEEP_AWAKE_URL overrides it), which counts as a visit, so it never falls asleep. It also keeps the chapter lists of every
+ * subject loaded, so the paper screens open without waiting for the question databases.
+ * Set KEEP_AWAKE=off to disable.
+ */
+function startKeepAwake() {
+    if (String(process.env.KEEP_AWAKE || '').toLowerCase() === 'off' || process.env.NODE_ENV === 'test') return;
+    const url = String(process.env.KEEP_AWAKE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+    const warmChapters = async () => {
+        try {
+            const sq = require('./services/supabaseQuestions');
+            for (const subject of ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Botany', 'Zoology']) {
+                for (const klass of [null, '11', '12']) await sq.getSubjectMetadata(subject, klass).catch(() => {});
+            }
+        } catch (e) { /* warming is best effort */ }
+    };
+    setTimeout(warmChapters, 5 * 1000).unref();
+    setInterval(warmChapters, 25 * 60 * 1000).unref();
+    if (!url) return;
+    setInterval(async () => {
+        try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 20000);
+            await fetch(`${url}/api/health`, { signal: ctrl.signal, headers: { 'x-keep-awake': '1' } });
+            clearTimeout(t);
+        } catch (e) { /* the next ping tries again */ }
+    }, 10 * 60 * 1000).unref();
+    console.log(`[keep-awake] pinging ${url}/api/health every 10 minutes`);
 }
 
 module.exports = app; // Exported for supertest

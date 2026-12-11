@@ -68,3 +68,14 @@ test('plain words with a unit command are not turned into a formula', () => {
     const h = processMathOnly(String.raw`The current is 0.49 \text{ A} in the wire`);
     assert.ok(h.startsWith('The current is'));
 });
+
+test('*Species name* becomes italic, maths asterisks stay as they are', async () => {
+    const { tokenizeMarkdown } = await import('../src/utils/mathPipeline.js');
+    assert.equal(tokenizeMarkdown('Who wrote *Species Plantarum* and'), 'Who wrote <em>Species Plantarum</em> and');
+    assert.equal(tokenizeMarkdown('*Rhizobium* fixes nitrogen'), '<em>Rhizobium</em> fixes nitrogen');
+    assert.equal(tokenizeMarkdown('Find 2*3*4'), 'Find 2*3*4');
+    assert.equal(tokenizeMarkdown('a * b * c'), 'a * b * c');
+    assert.equal(tokenizeMarkdown('$x*y*z$'), '$x*y*z$');
+    assert.equal(tokenizeMarkdown('**bold** and *it*'), '<strong>bold</strong> and <em>it</em>');
+    assert.equal(tokenizeMarkdown('A* and B* are excited states'), 'A* and B* are excited states');
+});

@@ -84,10 +84,14 @@ export function convertUnicodeScripts(text, mode = 'html') {
 /**
  * STEP 3: tokenizeMarkdown(text)
  * - Convert **bold text** to <strong>bold text</strong>
+ * - Convert *Species name* to <em>Species name</em> (only words: no spaces at
+ *   the edges and at least one letter, so maths such as 2*3 or a * b stays as it is)
  */
 export function tokenizeMarkdown(text) {
     if (!text || typeof text !== 'string') return '';
-    return text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return text
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*\w$\\])\*(?=[A-Za-z])([^*\n$]*?[A-Za-z.)])\*(?![*\w])/g, '$1<em>$2</em>');
 }
 
 

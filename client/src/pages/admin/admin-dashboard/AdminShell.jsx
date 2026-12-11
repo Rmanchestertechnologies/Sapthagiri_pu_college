@@ -11,8 +11,7 @@ export const ADMIN_NAV = [
         group: 'Examination operations',
         items: [
             { title: 'Executive Overview', path: '/admin/dashboard', Icon: LayoutDashboard, desc: 'Delegation and readiness' },
-            { title: 'Create Question Paper', path: '/admin/dashboard/create-paper', Icon: FilePlus2, desc: 'Single or mixed-subject papers' },
-            { title: 'Commissioned Exams', path: '/admin/dashboard/commissioned-exams', Icon: ClipboardList, desc: 'Department targets for each exam' },
+            { title: 'Question Papers', path: '/admin/dashboard/create-paper', Icon: FilePlus2, desc: 'NEET, JEE, CET and assignments' },
             { title: 'OMR Evaluation & Scanner', path: '/admin/dashboard/omr', Icon: ScanLine, desc: 'Scan OMR sheets, merit lists' },
             { title: 'CBT Online Exams', path: '/admin/dashboard/cbt-exams', Icon: Zap, desc: 'Manage and monitor online exams' },
             { title: 'Results & Scorecards', path: '/admin/dashboard/results', Icon: BarChart3, desc: 'Student scores and analytics' },
@@ -41,7 +40,7 @@ const isActivePath = (pathname, itemPath, home) => (itemPath === home
     : pathname.includes(itemPath.split('/').pop()));
 
 export function pageTitleFor(pathname) {
-    if (pathname.includes('create-paper')) return 'Create Question Paper';
+    if (pathname.includes('create-paper')) return 'Question Papers';
     if (pathname.includes('/system')) return 'System';
     if (pathname.includes('commissioned-exams')) return 'Commissioned Exams';
     if (pathname.includes('omr')) return 'OMR Sheet Evaluation';
@@ -179,7 +178,7 @@ export function PortalShell({ cfg, children }) {
     const [collapsed, setCollapsed] = useState(() => {
         try { return localStorage.getItem('portal-sidebar-collapsed') === '1'; } catch { return false; }
     });
-    const wizardRoute = location.pathname.includes('create-paper');
+    const wizardRoute = false; // no screen inside the portal needs the full width any more
     const atHome = location.pathname === cfg.home || location.pathname === `${cfg.home}/`;
 
     useEffect(() => { setDrawer(false); }, [location.pathname]);
@@ -328,7 +327,7 @@ export function AdminShell({ children }) {
         user: { initials: 'AD', name: 'Admin console', sub: 'Davanagere campus' },
         topRight: <AdminNotificationBell />,
         quickActions: [
-            { title: 'Create question paper', desc: 'Open the paper wizard', Icon: FilePlus2, to: '/admin/dashboard/create-paper' },
+            { title: 'Create question paper', desc: 'NEET, JEE, CET or assignment', Icon: FilePlus2, to: '/papers/new' },
             { title: 'Scan OMR sheets', desc: 'Evaluate and rank', Icon: ScanLine, to: '/admin/dashboard/omr' },
             { title: 'Add to question bank', desc: 'Browse and manage questions', Icon: Database, to: '/admin/dashboard/questions' },
         ],

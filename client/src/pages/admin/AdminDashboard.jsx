@@ -1,6 +1,6 @@
 import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../../context/AuthContext';
-import { useNavigate, useSearchParams, Routes, Route } from 'react-router-dom';
+import { useNavigate, useSearchParams, Routes, Route, Navigate } from 'react-router-dom';
 import { Trash2, Eye, Clock, ChevronDown, Search, AlertCircle, FilePlus2, Zap, ClipboardList, Database, Target, ArrowRight, FolderOpen, Pencil, Check, ArrowDownUp, Star, Folder, LayoutGrid, List, X, Trophy, BookOpen, BarChart3, Atom, FlaskConical, Sigma, Dna, Leaf, PawPrint } from 'lucide-react';
 import { motion, LayoutGroup } from 'framer-motion';
 import { AnimatedNumber, SPRING } from '../../ui/motion';
@@ -43,13 +43,11 @@ import PreviousYearPapers from './PreviousYearPapers';
 import ExamBlueprints from './ExamBlueprints';
 import AdminQuestionBank from './AdminQuestionBank';
 import SystemSettings from './SystemSettings';
-import AssignmentGenerator from '../teacher/AssignmentGenerator';
 import PaperAnalysisModal from '../../components/PaperAnalysisModal';
 import MathRenderer from '../../components/MathRenderer';
 import TeacherOmr from '../teacher/omr/TeacherOmr';
-import CommissionedExam from '../teacher/CommissionedExam';
+import PaperHome from '../../papers/PaperHome';
 import api from '../../api';
-import { AdminAssignmentWrapper } from './admin-dashboard/AdminAssignmentWrapper';
 import { AdminShell } from './admin-dashboard/AdminShell';
 import CommandCenter from './admin-dashboard/CommandCenter';
 import DraftsStrip from '../../ui/DraftsStrip';
@@ -536,19 +534,15 @@ const DashboardHome = ({ view = 'home' }) => {
                     <p className="mt-1 text-sm text-slate-500">Here is where every department stands across your commissioned exams and saved papers.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                    <button id="admin-quick-commission-btn" onClick={() => setShowCommissionModal(true)}
-                        className="h-10 px-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-[#1e1b4b] text-[13px] font-semibold flex items-center gap-2 cursor-pointer shadow-sm"><Zap size={15} className="text-indigo-500" /> Commission exam</button>
-                    <button onClick={() => navigate('/admin/dashboard/create-paper')}
+                    <button onClick={() => navigate('/papers/new')}
                         className="h-10 px-4 rounded-xl bg-[#1e1b4b] hover:bg-[#312e81] text-white text-[13px] font-semibold flex items-center gap-2 cursor-pointer shadow-sm"><FilePlus2 size={15} className="text-indigo-400" /> Create question paper</button>
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-4">
                 {[
-                    { label: 'Commissioned exams', value: totalExamsCount, Icon: ClipboardList, tone: 'bg-amber-50 text-amber-600', hint: activeExam ? `${activeExam.examType || 'CET'} active · open the list` : 'None active yet', to: '/admin/dashboard/commissioned-exams' },
                     { label: 'Saved papers', value: allPapers.length, Icon: FolderOpen, tone: 'bg-indigo-50 text-indigo-600', hint: `${getSavedCategoryCount('NEET')} NEET · ${getSavedCategoryCount('JEE')} JEE · ${getSavedCategoryCount('CET')} CET` },
-                    { label: 'Questions ready', value: totalReadyQuestions, Icon: Database, tone: 'bg-emerald-50 text-emerald-600', hint: 'Compiled for commissioned exams' },
-                    { label: 'Departments pending', value: (activeExam?.subjectAssignments || []).filter(sa => !(sa.questionsCount > 0 || sa.submittedPaperId)).length, Icon: Target, tone: 'bg-rose-50 text-rose-600', hint: 'Waiting for a subject paper' },
+                    { label: 'Faculty', value: facultyCount, Icon: Database, tone: 'bg-emerald-50 text-emerald-600', hint: 'Teacher accounts' },
                 ].map(({ label, value, Icon, tone, hint, to }) => (
                     <div key={label} onClick={to ? () => navigate(to) : undefined} className={`rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${to ? 'cursor-pointer hover:shadow-md hover:border-slate-300 transition-shadow' : ''}`}>
                         <div className="flex items-center justify-between">
@@ -1274,9 +1268,9 @@ const AdminDashboard = () => (
     <AdminShell>
         <Routes>
             <Route path="/" element={<DashboardHome />} />
-            <Route path="commissioned-exams" element={<DashboardHome view="commissioned" />} />
+            <Route path="commissioned-exams" element={<Navigate to="/admin/dashboard/create-paper" replace />} />
             <Route path="system" element={<SystemSettings />} />
-            <Route path="create-paper" element={<CommissionedExam />} />
+            <Route path="create-paper" element={<PaperHome />} />
             <Route path="omr/*" element={<TeacherOmr />} />
             <Route path="cbt-exams" element={<ExamManagement />} />
             <Route path="results" element={<AdminResults />} />
@@ -1288,7 +1282,6 @@ const AdminDashboard = () => (
             <Route path="grand-tests" element={<GrandTestList />} />
             <Route path="previous-year-papers" element={<PreviousYearPapers />} />
             <Route path="exam-blueprints" element={<ExamBlueprints />} />
-            <Route path="assignments/:subject" element={<AdminAssignmentWrapper />} />
         </Routes>
     </AdminShell>
 );

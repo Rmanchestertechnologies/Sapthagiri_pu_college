@@ -27,7 +27,7 @@ const memoryTestQuestions = new Map();
 
 // In-memory cache for subject metadata (5 min TTL)
 const metadataCache = new Map();
-const METADATA_TTL_MS = 5 * 60 * 1000;
+const METADATA_TTL_MS = 30 * 60 * 1000; // chapter lists rarely change; the keep-awake job refreshes them every 25 minutes
 
 // UUID to database key routing cache (e.g. 'uuid-123' -> 'math_11')
 const MAX_UUID_CACHE_SIZE = 100000;
@@ -1637,7 +1637,12 @@ async function recordQuestionUsage(questionIds, paperId, teacherId, teacherName,
             const insertQuery = `
                 INSERT INTO public.question_usage (
                     question_id, paper_id, teacher_id, teacher_name, exam_name, exam_date, used_at
-                ) VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, CURRENT_DATE), NOW());
+                )
+                SELECT $1::uuid, $2::text, $3::text, $4::text, $5::text, COALESCE($6::date, CURRENT_DATE), NOW()
+                -- saving the same paper again must not count its questions as used again
+                WHERE $2::text IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM public.question_usage WHERE question_id = $1::uuid AND paper_id = $2::text
+                );
             `;
             for (const qId of validUuids) {
                 await client.query(insertQuery, [

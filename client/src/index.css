@@ -129,3 +129,6 @@ body {
   0% { transform: translateY(0); opacity: 0.5; }
   100% { transform: translateY(-8px); opacity: 1; }
 }
+
+/* question cards show diagrams at their normal size; the resize buttons belong to the older paper editor only */
+.qpc-body .diagram-resize-toolbar { display: none !important; }

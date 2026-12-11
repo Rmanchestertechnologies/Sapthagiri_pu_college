@@ -10,7 +10,13 @@ import MaintenanceGate from './maintenance/MaintenanceGate';
 const UnifiedLogin = lazy(() => import('./pages/auth/UnifiedLogin'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const TeacherDashboard = lazy(() => import('./pages/teacher/TeacherDashboard'));
-const CommissionedExam = lazy(() => import('./pages/teacher/CommissionedExam'));
+// The question-paper screens: create -> paper (one box per subject) -> choose questions -> print
+const ChooseKind = lazy(() => import('./papers/CreatePaper').then(m => ({ default: m.ChooseKind })));
+const NewPaperDetails = lazy(() => import('./papers/CreatePaper').then(m => ({ default: m.NewPaperDetails })));
+const EditPaperDetails = lazy(() => import('./papers/CreatePaper').then(m => ({ default: m.EditPaperDetails })));
+const ExamOverview = lazy(() => import('./papers/ExamOverview'));
+const SubjectEditor = lazy(() => import('./papers/SubjectEditor'));
+const PrintPaper = lazy(() => import('./papers/PrintPaper'));
 const ExamInstructions = lazy(() => import('./pages/exam/ExamInstructions'));
 const ExamEngine = lazy(() => import('./pages/exam/ExamEngine'));
 const Scorecard = lazy(() => import('./pages/exam/Scorecard'));
@@ -54,9 +60,13 @@ const ProtectedRoute = ({ children, role }) => {
     const { user, loading } = useContext(AuthContext);
     if (loading) return <AppLoadingSpinner />;
     if (!user) return <Navigate to="/" />;
-    if (role && user.role !== role) return <Navigate to="/" />;
+    const allowed = Array.isArray(role) ? role : (role ? [role] : null);
+    if (allowed && !allowed.includes(user.role)) return <Navigate to="/" />;
     return children;
 };
+
+const STAFF = ['admin', 'teacher'];
+const staff = (el) => <ProtectedRoute role={STAFF}>{el}</ProtectedRoute>;
 
 function App() {
   return (
@@ -76,16 +86,8 @@ function App() {
                                 <AdminDashboard />
                             </ProtectedRoute>
                         } />
-                        <Route path="/admin/create-paper" element={
-                            <ProtectedRoute role="admin">
-                                <CommissionedExam />
-                            </ProtectedRoute>
-                        } />
-                        <Route path="/admin/commissioned-exam" element={
-                            <ProtectedRoute role="admin">
-                                <CommissionedExam />
-                            </ProtectedRoute>
-                        } />
+                        <Route path="/admin/create-paper" element={<Navigate to="/papers/new" replace />} />
+                        <Route path="/admin/commissioned-exam" element={<Navigate to="/papers/new" replace />} />
                         <Route path="/admin/bridge" element={
                             <ProtectedRoute role="admin">
                                 <BridgeApp />
@@ -98,17 +100,17 @@ function App() {
                                 <TeacherDashboard />
                             </ProtectedRoute>
                         } />
-                        <Route path="/teacher/create-paper" element={
-                            <ProtectedRoute role="teacher">
-                                <CommissionedExam />
-                            </ProtectedRoute>
-                        } />
-                        <Route path="/teacher/commissioned-exam" element={
-                            <ProtectedRoute role="teacher">
-                                <CommissionedExam />
-                            </ProtectedRoute>
-                        } />
+                        <Route path="/teacher/create-paper" element={<Navigate to="/papers/new" replace />} />
+                        <Route path="/teacher/commissioned-exam" element={<Navigate to="/papers/new" replace />} />
                         <Route path="/teacher/omr" element={<Navigate to="/teacher/dashboard/omr" replace />} />
+
+                        {/* Question papers (teachers and admin) */}
+                        <Route path="/papers/new" element={staff(<ChooseKind />)} />
+                        <Route path="/papers/new/:kind" element={staff(<NewPaperDetails />)} />
+                        <Route path="/papers/:id" element={staff(<ExamOverview />)} />
+                        <Route path="/papers/:id/details" element={staff(<EditPaperDetails />)} />
+                        <Route path="/papers/:id/subject/:subject" element={staff(<SubjectEditor />)} />
+                        <Route path="/papers/:id/print" element={staff(<PrintPaper />)} />
 
                         {/* Student CBT Examination Routes */}
                         <Route path="/exam/:examId/instructions" element={<ExamInstructions />} />

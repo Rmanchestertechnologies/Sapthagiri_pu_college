@@ -3,17 +3,20 @@
 // Every list that lets a teacher look at or pick questions uses this card, and it reads the question through
 // buildQuestionPreview - the same parsing as the paper - so nothing the paper prints is missing here.
 import MathRenderer from '../MathRenderer';
+import QuestionImage from '../QuestionImage';
 import { buildQuestionPreview } from './previewModel';
 
 const PAPER_FONT = '"Times New Roman", Times, Georgia, serif';
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+/** 'letter' -> A B C D (JEE), 'number' -> 1 2 3 4 (NEET, CET): the same labels the printed paper uses. */
+const optionMark = (style, i) => (style === 'number' ? String(i + 1) : (LETTERS[i] || i + 1));
 
-function Text({ value, className = '' }) {
+function Text({ value, className = '', isOption = false }) {
     if (!value) return null;
-    return <MathRenderer inline text={value} className={className} />;
+    return <MathRenderer inline text={value} className={className} isOption={isOption} />;
 }
 
-export function QuestionPreviewBody({ q, number = null, showAnswer = false, showSolution = false, hideOptions = false, size = 15 }) {
+export function QuestionPreviewBody({ q, number = null, showAnswer = false, showSolution = false, hideOptions = false, size = 15, optionStyle = 'letter' }) {
     const m = buildQuestionPreview(q);
     if (!m) return null;
     const shortOptions = m.options.length > 0 && m.options.every(o => String(o.text).replace(/\$|\\[a-z]+|[{}]/gi, '').length <= 22);
@@ -74,7 +77,7 @@ export function QuestionPreviewBody({ q, number = null, showAnswer = false, show
             {/* diagram */}
             {m.diagramUrl && (
                 <div className="mt-2">
-                    <img src={m.diagramUrl} alt="Diagram" loading="lazy" className="max-h-48 max-w-full rounded border border-slate-200 bg-white object-contain p-1" />
+                    <QuestionImage src={m.diagramUrl} alt="Diagram" loading="lazy" className="max-h-48 max-w-full rounded border border-slate-200 bg-white object-contain p-1" />
                 </div>
             )}
 
@@ -86,9 +89,9 @@ export function QuestionPreviewBody({ q, number = null, showAnswer = false, show
                         return (
                             <div key={i} className={`flex items-start gap-2.5 rounded-lg px-2 py-1 ${correct ? 'bg-emerald-50' : ''}`}>
                                 <span className={`mt-[1px] flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-sans text-[11px] font-bold ${correct ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                                    {LETTERS[i] || i + 1}
+                                    {optionMark(optionStyle, i)}
                                 </span>
-                                <div className="min-w-0 flex-1"><Text value={o.text} /></div>
+                                <div className="min-w-0 flex-1"><Text value={o.text} isOption /></div>
                             </div>
                         );
                     })}
@@ -117,7 +120,7 @@ export function QuestionPreviewBody({ q, number = null, showAnswer = false, show
 /**
  * Card around the body: a strip of small labels on top (`badges`), an action area on the right (`actions`), selected look.
  */
-export default function QuestionPreviewCard({ q, number = null, badges = null, actions = null, selected = false, onClick, showAnswer = true, showSolution = false, hideOptions = false, className = '' }) {
+export default function QuestionPreviewCard({ q, number = null, badges = null, actions = null, selected = false, onClick, showAnswer = true, showSolution = false, hideOptions = false, className = '', optionStyle = 'letter' }) {
     return (
         <div
             onClick={onClick}
@@ -130,7 +133,7 @@ export default function QuestionPreviewCard({ q, number = null, badges = null, a
                 </div>
             )}
             <div className="px-4 py-3">
-                <QuestionPreviewBody q={q} number={number} showAnswer={showAnswer} showSolution={showSolution} hideOptions={hideOptions} />
+                <QuestionPreviewBody q={q} number={number} showAnswer={showAnswer} showSolution={showSolution} hideOptions={hideOptions} optionStyle={optionStyle} />
             </div>
         </div>
     );

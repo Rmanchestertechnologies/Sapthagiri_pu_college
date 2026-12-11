@@ -192,6 +192,78 @@ router.post('/chapter-distribution', [auth, checkRole(['admin', 'teacher'])], as
     }
 });
 
+// @route   POST /api/questions/auto-pick
+// @desc    Simple paper flow: fill one subject with `count` fresh questions from the chosen chapters / concepts.
+//          Never repeats a question already in the paper (by id or by text), prefers questions used in fewer earlier
+//          papers, spreads over the chapters, and puts `numericalCount` numerical questions last (JEE).
+// @access  Teacher / Admin
+router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
+    try {
+        const { pickQuestions } = require('../services/autoPick');
+        const b = req.body || {};
+        const subject = String(b.subject || '').trim();
+        if (!subject) return res.status(400).json({ msg: 'subject is required.' });
+        const count = Math.min(200, Math.max(0, parseInt(b.count, 10) || 0));
+        const numericalCount = Math.min(count, Math.max(0, parseInt(b.numericalCount, 10) || 0));
+        if (count === 0) return res.json({ questions: [], requested: 0, delivered: 0, shortNumerical: 0, shortOther: 0 });
+
+        const chapters = (Array.isArray(b.chapters) ? b.chapters : []).map(String).filter(Boolean).slice(0, 80);
+        const concepts = (Array.isArray(b.concepts) ? b.concepts : []).map(String).filter(Boolean).slice(0, 200);
+        const excludeIds = (Array.isArray(b.excludeIds) ? b.excludeIds : []).map(String).filter(Boolean).slice(0, 2000);
+        const excludeKeys = (Array.isArray(b.excludeKeys) ? b.excludeKeys : []).map(String).filter(Boolean).slice(0, 2000);
+        const klass = ['11', '12'].includes(String(b.classLevel)) ? String(b.classLevel) : null;
+        const examType = String(b.examType || '').toUpperCase();
+        const levels = (Array.isArray(b.levels) ? b.levels : []).map(l => String(l).toLowerCase()).filter(l => ['easy', 'medium', 'hard'].includes(l));
+
+        const base = { subject, classes: klass, strictClass: Boolean(klass), randomOrder: true, excludeIds };
+        if (concepts.length) base.concept = concepts;
+        if (levels.length) base.level = levels;
+        const examTag = examType === 'JEE' || examType === 'NEET' ? examType : 'ANY';
+
+        // One random sample per chapter, so a small chapter is not crowded out by a big one.
+        const chapterList = chapters.length ? chapters : [null];
+        const perChapter = Math.min(400, Math.max(40, Math.ceil(count / chapterList.length) * 10));
+        const failed = [];
+        const fetchSet = async (extra, size) => {
+            const all = [];
+            for (let i = 0; i < chapterList.length; i += 4) {
+                const part = await Promise.all(chapterList.slice(i, i + 4).map(async ch => {
+                    const filters = { ...base, ...extra };
+                    if (ch) filters.chapter = [ch];
+                    const r = await supabaseQuestions.getQuestions(filters, 1, size);
+                    if (r.dbError && ch) failed.push(ch);
+                    return r.questions || [];
+                }));
+                part.forEach(list => all.push(...list));
+            }
+            return all;
+        };
+
+        let candidates = await fetchSet({ examType: examTag }, perChapter);
+        // Not enough questions carry this exam's tag: widen to the whole JEE + NEET bank (preferred ones stay first).
+        if (examTag !== 'ANY' && candidates.filter(q => !q.keyProblem).length < count * 2) {
+            candidates = candidates.concat(await fetchSet({ examType: 'ANY' }, perChapter));
+        }
+        if (numericalCount > 0) {
+            candidates = candidates.concat(await fetchSet({ examType: 'ANY', type: 'numerical' }, Math.min(200, Math.max(30, numericalCount * 10))));
+        }
+        // a chapter filter on the database can widen for unknown biology chapter names; keep only the chosen chapters
+        if (chapters.length) {
+            const { canonicalizeChapter } = require('../config/subjectDatabases');
+            const wanted = new Set(chapters.map(c => canonicalizeChapter(c).toLowerCase()));
+            candidates = candidates.filter(q => wanted.has(String(q.chapter || '').toLowerCase()));
+        }
+
+        const { canonicalizeChapter: canon } = require('../config/subjectDatabases');
+        const result = pickQuestions({ candidates, count, numericalCount, chapters: chapters.map(c => canon(c)), excludeIds, excludeKeys });
+        if (failed.length) result.warning = `Could not reach the question database for: ${[...new Set(failed)].join(', ')}. Please try again.`;
+        res.json(result);
+    } catch (err) {
+        console.error('[QUESTIONS AUTO-PICK] error:', err.message);
+        res.status(500).json({ msg: 'Could not pick questions right now. Please try again.' });
+    }
+});
+
 // @route   GET /api/questions/meta
 // @desc    Get metadata (total count, distinct chapters, distinct topics) for subject & class
 // @access  Teacher / Admin
