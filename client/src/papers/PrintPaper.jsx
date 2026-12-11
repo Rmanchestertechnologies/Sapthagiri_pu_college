@@ -1,18 +1,23 @@
-// The printed paper. Settings on the left, the A4 paper on the right exactly as it prints. "Print / Save as PDF" uses the
-// browser's own print, so what you see is what comes out. Options are always labelled the same way in one paper
-// (JEE: (A)-(D), NEET / CET / assignments: (1)-(4), matching their OMR sheets) and laid out on a fixed grid so they line up.
-import { useEffect, useMemo, useState } from 'react';
+// The printed paper. Layout settings on the left, the A4 paper on the right exactly as it prints. "Print / Save as PDF" uses
+// the browser's own print, so what you see is what comes out. The settings (columns, options per line, labels, pictures,
+// font, spacing, marks, watermark, ...) are saved with the paper, and the look is remembered for the next paper.
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Printer, FileText, KeyRound, BookOpenCheck } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import MathRenderer from '../components/MathRenderer';
 import QuestionImage from '../components/QuestionImage';
 import { buildQuestionPreview } from '../components/question/previewModel';
-import { loadExam, errorText, questionKey, qid, isNumericalQ } from './paperApi';
-import { EXAM_TYPES, optionLabel } from './examTypes';
+import { loadExam, errorText, questionKey, qid, isNumericalQ, savePrintSettings } from './paperApi';
+import { EXAM_TYPES } from './examTypes';
 import { TopBar, Btn, Loading, ErrorBox, fmtDate } from './ui';
-import PagedLayout from './PagedLayout';
+import PagedLayout, { PAGE } from './PagedLayout';
+import PrintSettingsPanel from './PrintSettingsPanel';
+import {
+    FONTS, LINE_HEIGHTS, GAPS, defaultPrintSettings, normalizePrintSettings, startingSettings, optionMark, figureBeside, figureHeightMm,
+} from './printSettings';
 
-const SERIF = '"Times New Roman", Times, Georgia, serif';
+const LAST_LOOK_KEY = 'paper-print-look'; // the look last used on this computer, the starting point for the next paper
+const LOGO = '/SapthagiriLogo.png';
 
 /** Visible length of a piece of text (maths commands and markup do not take space on paper). */
 function visibleLength(text) {
@@ -25,8 +30,9 @@ function visibleLength(text) {
 }
 const hasImage = (t) => /\{\{IMG::|!\[|<img|res\.cloudinary\.com|\.(png|jpe?g|webp|gif|svg)\b/i.test(String(t || ''));
 
-/** 4 = all options on one line, 2 = two per line, 1 = one per line. */
-function optionColumns(options, twoColumnPage) {
+/** 4 = all options on one line, 2 = two per line, 1 = one per line. "auto" decides from the longest option. */
+function optionColumns(options, twoColumnPage, choice) {
+    if (choice !== 'auto') return Number(choice) || 4;
     if (options.some(o => hasImage(o.text))) return 2;
     const longest = Math.max(0, ...options.map(o => visibleLength(o.text)));
     const short = twoColumnPage ? 9 : 16;
@@ -41,55 +47,86 @@ function T({ v, opt = false }) {
     return <MathRenderer inline text={v} isOption={opt} />;
 }
 
-function PrintQuestion({ q, number, kind, twoCol, showAnswer, showSolution }) {
+/**
+ * A question's picture at a fixed height (upscaled when the file is small), narrower when a wide picture would not fit the
+ * width. `overridePx` draws it smaller so its question fits the page.
+ */
+function Figure({ src, number, heightMm, maxWidthMm, overridePx }) {
+    const [ratio, setRatio] = useState(0); // height / width of the picture file
+    const mm = ratio > 0 ? Math.min(heightMm, maxWidthMm * ratio) : heightMm;
+    const height = overridePx ? `${overridePx}px` : `${mm}mm`;
+    return (
+        <QuestionImage src={src} alt={`Figure for question ${number}`}
+            onLoad={e => { const im = e.currentTarget; if (im.naturalWidth > 0) setRatio(im.naturalHeight / im.naturalWidth); }}
+            style={{ height, width: 'auto', maxWidth: '100%', objectFit: 'contain', objectPosition: 'left center', display: 'block' }} />
+    );
+}
+
+// memo: the pages are laid out again when a picture loads; questions whose props did not change are not drawn again
+const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution }) {
     const m = buildQuestionPreview(q);
     if (!m) return null;
-    const cols = optionColumns(m.options, twoCol);
+    const twoCol = ps.columns === 2;
+    const cols = optionColumns(m.options, twoCol, ps.optionsPerLine);
     const correctIdx = m.options.findIndex(o => o.correct);
+    const beside = figureBeside(ps) && Boolean(m.diagramUrl);
+    const [padTop, padBottom] = GAPS[ps.gap] || GAPS.normal;
+    const bodyWidthMm = colWidthMm - 9; // number column
+    const figure = m.diagramUrl && (
+        <div className={`pq-fig${beside ? ' side' : ''}`} style={beside ? { maxWidth: `${bodyWidthMm * 0.45}mm` } : undefined}>
+            <Figure src={m.diagramUrl} number={number} heightMm={figureHeightMm(ps)} maxWidthMm={beside ? bodyWidthMm * 0.45 : bodyWidthMm} overridePx={figPx} />
+        </div>
+    );
+    const main = (
+        <>
+            {m.stem && <div className="pq-stem"><T v={m.stem} /></div>}
+            {m.statements.length > 0 && (
+                <div className="pq-statements">
+                    {m.statements.map((s, i) => (
+                        <div key={i} className="pq-stmt"><b className="pq-stmt-l">{s.label}</b><span><T v={s.text} /></span></div>
+                    ))}
+                </div>
+            )}
+            {m.outro && <div className="pq-stem"><T v={m.outro} /></div>}
+            {m.kind === 'assertion' && (
+                <div className="pq-statements">
+                    <div className="pq-stmt"><b className="pq-stmt-l">Assertion (A):</b><span><T v={m.assertion} /></span></div>
+                    {m.reason && <div className="pq-stmt"><b className="pq-stmt-l">Reason (R):</b><span><T v={m.reason} /></span></div>}
+                </div>
+            )}
+            {m.columns && (
+                <table className="pq-match">
+                    <thead><tr><th colSpan={2}>Column I</th><th colSpan={2}>Column II</th></tr></thead>
+                    <tbody>
+                        {Array.from({ length: Math.max(m.columns.left.length, m.columns.right.length) }).map((_, i) => {
+                            const l = m.columns.left[i]; const r = m.columns.right[i];
+                            return (
+                                <tr key={i}>
+                                    <td className="pq-ml">{l ? `(${l.label})` : ''}</td><td>{l && <T v={l.text} />}</td>
+                                    <td className="pq-ml">{r ? `(${r.label})` : ''}</td><td>{r && <T v={r.text} />}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            )}
+        </>
+    );
     return (
-        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${padTop}mm 0 ${padBottom}mm` }}>
             <div className="pq-row">
                 <span className="pq-no">{number}.</span>
                 <div className="pq-body">
-                    {m.stem && <div className="pq-stem"><T v={m.stem} /></div>}
-                    {m.statements.length > 0 && (
-                        <div className="pq-statements">
-                            {m.statements.map((s, i) => (
-                                <div key={i} className="pq-stmt"><b className="pq-stmt-l">{s.label}</b><span><T v={s.text} /></span></div>
-                            ))}
-                        </div>
-                    )}
-                    {m.outro && <div className="pq-stem"><T v={m.outro} /></div>}
-                    {m.kind === 'assertion' && (
-                        <div className="pq-statements">
-                            <div className="pq-stmt"><b className="pq-stmt-l">Assertion (A):</b><span><T v={m.assertion} /></span></div>
-                            {m.reason && <div className="pq-stmt"><b className="pq-stmt-l">Reason (R):</b><span><T v={m.reason} /></span></div>}
-                        </div>
-                    )}
-                    {m.columns && (
-                        <table className="pq-match">
-                            <thead><tr><th colSpan={2}>Column I</th><th colSpan={2}>Column II</th></tr></thead>
-                            <tbody>
-                                {Array.from({ length: Math.max(m.columns.left.length, m.columns.right.length) }).map((_, i) => {
-                                    const l = m.columns.left[i]; const r = m.columns.right[i];
-                                    return (
-                                        <tr key={i}>
-                                            <td className="pq-ml">{l ? `(${l.label})` : ''}</td><td>{l && <T v={l.text} />}</td>
-                                            <td className="pq-ml">{r ? `(${r.label})` : ''}</td><td>{r && <T v={r.text} />}</td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    )}
-                    {m.diagramUrl && (
-                        <div className="pq-fig"><QuestionImage src={m.diagramUrl} alt={`Figure for question ${number}`} style={{ height: twoCol ? '36mm' : '46mm', width: 'auto', maxWidth: '100%', objectFit: 'contain', objectPosition: 'left center' }} /></div>
+                    {beside ? (
+                        <div className="pq-top"><div className="pq-main">{main}</div>{figure}</div>
+                    ) : (
+                        <>{main}{figure}</>
                     )}
                     {m.options.length > 0 && (
                         <div className="pq-opts" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
                                 <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''}`}>
-                                    <span className="pq-ol">{optionLabel(kind, i)}</span>
+                                    <span className="pq-ol">{optionMark(ps.labels, i)}</span>
                                     <span className="pq-ot"><T v={o.text} opt /></span>
                                 </div>
                             ))}
@@ -103,28 +140,31 @@ function PrintQuestion({ q, number, kind, twoCol, showAnswer, showSolution }) {
                         <div className="pq-sol"><b>Solution: </b><span className="whitespace-pre-line"><T v={m.solution} /></span></div>
                     )}
                 </div>
+                {ps.showMarks && marks ? <span className="pq-marks">[{marks}]</span> : null}
             </div>
         </div>
     );
-}
+});
 
-function answerOf(q, kind) {
+function answerOf(q, labels) {
     const m = buildQuestionPreview(q);
     if (!m) return '—';
     if (m.options.length === 0) return m.answerText || '—';
     const idx = m.options.map((o, i) => (o.correct ? i : -1)).filter(i => i >= 0);
-    return idx.length ? idx.map(i => optionLabel(kind, i).replace(/[()]/g, '')).join(', ') : (m.answerText || '—');
+    return idx.length ? idx.map(i => optionMark(labels, i).replace(/[()]/g, '')).join(', ') : (m.answerText || '—');
 }
 
 const PRINT_CSS = `
 @page { size: A4; margin: 12mm 11mm; }
-.sheet { font-family: ${SERIF}; color: #000; background: #fff; }
+.sheet { color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sheet .katex { font-size: 1.02em; }
 .sheet .diagram-resize-toolbar { display: none !important; }
-.pq { padding: 1.6mm 0 2.2mm; }
 .pq-row { display: flex; gap: 1.6mm; align-items: flex-start; }
 .pq-no { font-weight: 700; min-width: 7mm; flex-shrink: 0; }
 .pq-body { flex: 1; min-width: 0; }
+.pq-marks { flex-shrink: 0; font-weight: 600; font-size: 0.92em; }
+.pq-top { display: flex; gap: 3mm; align-items: flex-start; }
+.pq-main { flex: 1; min-width: 0; }
 .pq-stem { white-space: pre-line; margin-bottom: 1mm; }
 .pq-statements { margin: 0.6mm 0 1mm; }
 .pq-stmt { display: flex; gap: 1.6mm; margin-bottom: 0.5mm; }
@@ -134,6 +174,7 @@ const PRINT_CSS = `
 .pq-match th { background: #f1f1f1; }
 .pq-ml { width: 7mm; text-align: center !important; font-weight: 700; }
 .pq-fig { margin: 1mm 0 1.4mm; }
+.pq-fig.side { margin: 0.5mm 0 1mm; flex-shrink: 0; }
 .pq-opts { display: grid; column-gap: 3mm; row-gap: 0.8mm; }
 .pq-opt { display: flex; gap: 1.4mm; align-items: baseline; min-width: 0; }
 .pq-ol { flex-shrink: 0; font-weight: 600; min-width: 6.5mm; }
@@ -160,25 +201,51 @@ const PRINT_CSS = `
 }
 `;
 
+function readLastLook() {
+    try { return JSON.parse(localStorage.getItem(LAST_LOOK_KEY) || 'null'); } catch { return null; }
+}
+
 export default function PrintPaper() {
     const { id } = useParams();
     const [data, setData] = useState(null);
     const [err, setErr] = useState('');
-    const [view, setView] = useState('paper'); // paper | key | solutions
-    const [twoCol, setTwoCol] = useState(true);
-    const [size, setSize] = useState(11.5);
-    const [showInstr, setShowInstr] = useState(true);
-    const [newPagePerSubject, setNewPagePerSubject] = useState(false);
+    const [ps, setPs] = useState(null); // print settings
+    const [saveState, setSaveState] = useState('');
+    const saveTimer = useRef(null);
+    const firstSettings = useRef(null);
 
     useEffect(() => {
-        loadExam(id).then(setData).catch(e => setErr(errorText(e, 'Could not open the paper.')));
+        loadExam(id).then(d => {
+            setData(d);
+            const start = startingSettings(d.exam.kind, d.exam.print, readLastLook());
+            firstSettings.current = JSON.stringify(start);
+            setPs(start);
+        }).catch(e => setErr(errorText(e, 'Could not open the paper.')));
     }, [id]);
+
+    // every change is saved with the paper (a moment after the last click) and remembered as the look for the next paper
+    useEffect(() => {
+        if (!ps || !data) return undefined;
+        const json = JSON.stringify(ps);
+        if (json === firstSettings.current) return undefined;
+        try { localStorage.setItem(LAST_LOOK_KEY, json); } catch { /* storage full or blocked */ }
+        setSaveState('Saving…');
+        clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(() => {
+            savePrintSettings(id, ps)
+                .then(() => { firstSettings.current = json; setSaveState('Saved'); })
+                .catch(() => setSaveState('Not saved (works for this print)'));
+        }, 1200);
+        return () => clearTimeout(saveTimer.current);
+    }, [ps, data, id]);
+
+    const startNo = ps?.startNo || 1;
 
     // questions per subject in print order; a repeat (same id or same text) is printed only once
     const sections = useMemo(() => {
         if (!data) return [];
         const seenIds = new Set(); const seenKeys = new Set();
-        let n = 0;
+        let n = startNo - 1;
         return data.exam.subjects.map(s => {
             const qs = [];
             s.ids.slice(0, s.count).forEach(x => {
@@ -193,8 +260,10 @@ export default function PrintPaper() {
             const ordered = [...nonNum, ...num].map(q => ({ q, number: ++n }));
             return { ...s, items: ordered, numStart: num.length ? ordered[nonNum.length]?.number : null };
         }).filter(s => s.items.length > 0);
-    }, [data]);
+    }, [data, startNo]);
 
+    const view = ps?.view || 'paper';
+    const newPagePerSubject = Boolean(ps?.subjectNewPage);
     // the paper as a list of blocks for the page layout: a heading per subject, then its questions
     const blocks = useMemo(() => {
         const out = [];
@@ -202,28 +271,34 @@ export default function PrintPaper() {
             out.push({ key: `h-${s.name}-${view}`, kind: 'head', section: s, pageBreak: newPagePerSubject && si > 0 });
             s.items.forEach(({ q, number }) => {
                 if (s.numStart === number) out.push({ key: `n-${s.name}-${view}`, kind: 'item', note: `Numerical questions (${number}–${s.items[s.items.length - 1].number}): write the answer as a number`, keepWithNext: true });
-                out.push({ key: `${qid(q)}-${view}`, kind: 'item', q, number });
+                out.push({ key: `${qid(q)}-${view}`, kind: 'item', q, number, marks: s.marks });
             });
         });
         return out;
     }, [sections, view, newPagePerSubject]);
 
     useEffect(() => {
-        if (data) document.title = `${data.exam.name}${view === 'key' ? ' - Answer key' : view === 'solutions' ? ' - Solutions' : ''}`;
+        if (data) document.title = `${data.exam.name}${view === 'key' ? ' - Answer key' : view === 'solutions' ? ' - Solutions' : view === 'answers' ? ' - With answers' : ''}`;
         return () => { document.title = 'Sapthagiri PU College'; };
     }, [data, view]);
 
     if (err) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><ErrorBox text={err} /></div>;
-    if (!data) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><Loading text="Preparing the paper…" /></div>;
+    if (!data || !ps) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><Loading text="Preparing the paper…" /></div>;
 
     const { exam } = data;
     const t = EXAM_TYPES[exam.kind] || EXAM_TYPES.ASSIGNMENT;
     const total = sections.reduce((n, s) => n + s.items.length, 0);
     const marks = sections.reduce((n, s) => n + s.items.length * (Number(s.marks) || 0), 0);
     const incomplete = exam.subjects.filter(s => s.ids.length < s.count);
-    const solutions = view === 'solutions';
+    const showAnswer = view === 'answers' || view === 'solutions';
+    const showSolution = view === 'solutions';
+    const twoCol = ps.columns === 2;
+    const colWidthMm = twoCol ? (PAGE.widthMm - PAGE.gapMm) / 2 - 0.3 : PAGE.widthMm;
+    const fontCss = (FONTS.find(f => f.key === ps.font) || FONTS[0]).css;
+    const lineHeight = LINE_HEIGHTS[ps.lineHeight] || LINE_HEIGHTS.normal;
+    const titleSuffix = view === 'key' ? ' — ANSWER KEY' : view === 'solutions' ? ' — SOLUTIONS' : view === 'answers' ? ' — WITH ANSWERS' : '';
 
-    const renderBlock = (b) => {
+    const renderBlock = (b, extra) => {
         if (b.kind === 'head') {
             const s = b.section;
             return (
@@ -234,18 +309,16 @@ export default function PrintPaper() {
             );
         }
         if (b.note) return <div className="sec-sub" style={{ fontWeight: 700, margin: '1mm 0' }}>{b.note}</div>;
-        return <PrintQuestion q={b.q} number={b.number} kind={exam.kind} twoCol={twoCol} showAnswer={solutions} showSolution={solutions} />;
+        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution} />;
     };
 
     const header = (
         <div style={{ textAlign: 'center', borderBottom: '0.5mm solid #000', paddingBottom: '2mm', marginBottom: '2.5mm' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3mm' }}>
-                <img src="/SapthagiriLogo.png" alt="" style={{ height: '13mm', width: 'auto' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                <img src={LOGO} alt="" style={{ height: '13mm', width: 'auto' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                 <div>
                     <div style={{ fontSize: '1.45em', fontWeight: 700, letterSpacing: '0.04em' }}>SAPTHAGIRI PU COLLEGE, DAVANAGERE</div>
-                    <div style={{ fontSize: '1.12em', fontWeight: 700, marginTop: '0.5mm' }}>
-                        {exam.name}{view === 'key' ? ' — ANSWER KEY' : view === 'solutions' ? ' — SOLUTIONS' : ''}
-                    </div>
+                    <div style={{ fontSize: '1.12em', fontWeight: 700, marginTop: '0.5mm' }}>{exam.name}{titleSuffix}</div>
                 </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2mm', fontSize: '0.95em', fontWeight: 600 }}>
@@ -257,7 +330,7 @@ export default function PrintPaper() {
         </div>
     );
 
-    const instructions = showInstr && view === 'paper' && exam.instructions?.length > 0 && (
+    const instructions = ps.showInstructions && view === 'paper' && exam.instructions?.length > 0 && (
         <div style={{ marginBottom: '2mm', fontSize: '0.93em' }}>
             <b>Instructions:</b>
             <ol style={{ margin: '0.5mm 0 0 5mm', padding: 0, listStyle: 'decimal' }}>
@@ -267,6 +340,10 @@ export default function PrintPaper() {
         </div>
     );
 
+    const watermark = ps.watermark ? { src: LOGO, opacity: ps.watermarkOpacity / 100, scale: ps.watermarkSize / 100 } : null;
+    // anything besides the blocks themselves that changes their heights
+    const layoutKey = JSON.stringify([ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
+
     return (
         <div className="min-h-screen bg-slate-100">
             <style>{PRINT_CSS}</style>
@@ -275,82 +352,57 @@ export default function PrintPaper() {
                     right={<Btn kind="green" onClick={() => window.print()}><Printer className="h-4 w-4" />Print / Save as PDF</Btn>} />
             </div>
 
-            <div className="print-wrap mx-auto flex max-w-[1400px] flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start">
-                {/* settings */}
-                <aside className="no-print w-full shrink-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:w-72">
-                    <div>
-                        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">What to print</p>
-                        <div className="space-y-1.5">
-                            {[['paper', 'Question paper', FileText], ['key', 'Answer key', KeyRound], ['solutions', 'Solutions', BookOpenCheck]].map(([v, l, Icon]) => (
-                                <button key={v} onClick={() => setView(v)} className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold ${view === v ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
-                                    <Icon className="h-4 w-4" />{l}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    {view !== 'key' && (
-                        <div>
-                            <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Layout</p>
-                            <div className="grid grid-cols-2 gap-1.5">
-                                <button onClick={() => setTwoCol(false)} className={`rounded-lg border px-2 py-2 text-sm font-semibold ${!twoCol ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>1 column</button>
-                                <button onClick={() => setTwoCol(true)} className={`rounded-lg border px-2 py-2 text-sm font-semibold ${twoCol ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>2 columns</button>
-                            </div>
-                        </div>
-                    )}
-                    <div>
-                        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Text size</p>
-                        <div className="grid grid-cols-3 gap-1.5">
-                            {[[10.5, 'Small'], [11.5, 'Normal'], [13, 'Large']].map(([v, l]) => (
-                                <button key={v} onClick={() => setSize(v)} className={`rounded-lg border px-2 py-2 text-sm font-semibold ${size === v ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{l}</button>
-                            ))}
-                        </div>
-                    </div>
-                    {view === 'paper' && (
-                        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={showInstr} onChange={e => setShowInstr(e.target.checked)} className="accent-indigo-600" /> Show instructions</label>
-                    )}
-                    {sections.length > 1 && view !== 'key' && (
-                        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={newPagePerSubject} onChange={e => setNewPagePerSubject(e.target.checked)} className="accent-indigo-600" /> Each subject on a new page</label>
-                    )}
-                    {incomplete.length > 0 && (
-                        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
-                            Not complete yet: {incomplete.map(s => `${s.name} ${s.ids.length}/${s.count}`).join(', ')}. The paper prints what is saved.
-                        </p>
-                    )}
-                    <p className="text-xs text-slate-500">In the print window choose “Save as PDF” to get a PDF file. Keep “Margins: Default” and “Scale: 100”.</p>
+            <div className="print-wrap mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start">
+                <aside className="no-print w-full shrink-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-80 lg:overflow-y-auto">
+                    <PrintSettingsPanel
+                        s={ps}
+                        set={(next) => setPs(normalizePrintSettings(next, exam.kind))}
+                        onReset={() => setPs({ ...defaultPrintSettings(exam.kind), view: ps.view })}
+                        subjectsCount={sections.length}
+                        incomplete={incomplete.length > 0 ? `Not complete yet: ${incomplete.map(s => `${s.name} ${s.ids.length}/${s.count}`).join(', ')}. The paper prints what is saved.` : ''}
+                        saveState={saveState}
+                    />
                 </aside>
 
                 {/* the A4 pages */}
                 <div className="min-w-0 flex-1 overflow-x-auto">
                     {view === 'key' ? (
-                        <div className="sheet mx-auto bg-white shadow-lg" style={{ width: '210mm', minHeight: '297mm', padding: '12mm 11mm', fontSize: `${size}pt`, lineHeight: 1.38 }}>
-                            {header}
-                            {sections.map(s => (
-                                <div key={s.name}>
-                                    <div className="sec-head">{s.name.toUpperCase()}</div>
-                                    {Array.from({ length: Math.ceil(s.items.length / 10) }).map((_, row) => {
-                                        const slice = s.items.slice(row * 10, row * 10 + 10);
-                                        return (
-                                            <table key={row} className="key-table">
-                                                <tbody>
-                                                    <tr>{slice.map(it => <td key={it.number} className="k-no">{it.number}</td>)}{Array.from({ length: 10 - slice.length }).map((_, i) => <td key={`e${i}`} style={{ border: 'none' }} />)}</tr>
-                                                    <tr>{slice.map(it => <td key={it.number}><T v={answerOf(it.q, exam.kind)} /></td>)}{Array.from({ length: 10 - slice.length }).map((_, i) => <td key={`e${i}`} style={{ border: 'none' }} />)}</tr>
-                                                </tbody>
-                                            </table>
-                                        );
-                                    })}
-                                </div>
-                            ))}
-                            <div style={{ textAlign: 'center', marginTop: '4mm', fontWeight: 700, fontSize: '0.9em' }}>*** End of answer key ***</div>
+                        <div className="sheet sheet-key mx-auto bg-white shadow-lg" style={{ width: '210mm', minHeight: '297mm', padding: '12mm 11mm', fontSize: `${ps.fontSize}pt`, lineHeight, fontFamily: fontCss, position: 'relative' }}>
+                            {watermark && <img src={LOGO} alt="" aria-hidden style={{ position: 'absolute', left: '50%', top: '148mm', transform: 'translate(-50%, -50%)', width: `${Math.round(110 * watermark.scale)}mm`, opacity: watermark.opacity, pointerEvents: 'none' }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
+                            <div style={{ position: 'relative' }}>
+                                {header}
+                                {sections.map(s => (
+                                    <div key={s.name}>
+                                        <div className="sec-head">{s.name.toUpperCase()}</div>
+                                        {Array.from({ length: Math.ceil(s.items.length / 10) }).map((_, row) => {
+                                            const slice = s.items.slice(row * 10, row * 10 + 10);
+                                            return (
+                                                <table key={row} className="key-table">
+                                                    <tbody>
+                                                        <tr>{slice.map(it => <td key={it.number} className="k-no">{it.number}</td>)}{Array.from({ length: 10 - slice.length }).map((_, i) => <td key={`e${i}`} style={{ border: 'none' }} />)}</tr>
+                                                        <tr>{slice.map(it => <td key={it.number}><T v={answerOf(it.q, ps.labels)} /></td>)}{Array.from({ length: 10 - slice.length }).map((_, i) => <td key={`e${i}`} style={{ border: 'none' }} />)}</tr>
+                                                    </tbody>
+                                                </table>
+                                            );
+                                        })}
+                                    </div>
+                                ))}
+                                <div style={{ textAlign: 'center', marginTop: '4mm', fontWeight: 700, fontSize: '0.9em' }}>*** End of answer key ***</div>
+                            </div>
                         </div>
                     ) : (
                         <PagedLayout
                             top={<>{header}{instructions}</>}
                             blocks={blocks}
                             twoCol={twoCol}
-                            fontSizePt={size}
+                            fontSizePt={ps.fontSize}
+                            lineHeight={lineHeight}
+                            fontFamily={fontCss}
                             renderBlock={renderBlock}
-                            layoutKey={`${showInstr}`}
-                            footer={(n, total) => `${exam.name} · Page ${n} of ${total}`}
+                            layoutKey={layoutKey}
+                            autoFit={ps.autoFit}
+                            watermark={watermark}
+                            footer={(n, totalPages) => `${exam.name} · Page ${n} of ${totalPages}`}
                         />
                     )}
                 </div>

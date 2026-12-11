@@ -192,6 +192,22 @@ router.post('/chapter-distribution', [auth, checkRole(['admin', 'teacher'])], as
     }
 });
 
+// @route   POST /api/questions/by-ids
+// @desc    The questions with these ids (the simple paper flow loads a paper's questions with this, and only the ones the
+//          screen does not have yet). Unknown ids are left out.
+// @access  Teacher / Admin
+router.post('/by-ids', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
+    try {
+        const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String).filter(Boolean))].slice(0, 1000);
+        if (!ids.length) return res.json({ questions: [] });
+        const questions = await supabaseQuestions.getQuestionsByIds(ids);
+        res.json({ questions: questions || [] });
+    } catch (err) {
+        console.error('[QUESTIONS BY-IDS] error:', err.message);
+        res.status(500).json({ msg: 'Could not load the questions. Please try again.' });
+    }
+});
+
 // @route   POST /api/questions/auto-pick
 // @desc    Simple paper flow: fill one subject with `count` fresh questions from the chosen chapters / concepts.
 //          Never repeats a question already in the paper (by id or by text), prefers questions used in fewer earlier
@@ -239,13 +255,27 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
             return all;
         };
 
-        let candidates = await fetchSet({ examType: examTag }, perChapter);
+        // Types and difficulty levels asked for by number.
+        const { TYPES, LEVELS } = require('../services/autoPick');
+        const TYPE_FILTER = { MCQ: 'mcq', STATEMENT_BASED: 'statement', ASSERTION_REASON: 'assertion', MATCH_FOLLOWING: 'match', DIAGRAM_BASED: 'diagram' };
+        const typeCounts = {};
+        const levelCounts = {};
+        const tc = b.typeCounts && typeof b.typeCounts === 'object' ? b.typeCounts : {};
+        const lc = b.levelCounts && typeof b.levelCounts === 'object' ? b.levelCounts : {};
+        for (const t of TYPES) { const n = Math.max(0, parseInt(tc[t], 10) || 0); if (n) typeCounts[t] = Math.min(count, n); }
+        for (const l of LEVELS) { const n = Math.max(0, parseInt(lc[l], 10) || 0); if (n) levelCounts[l] = Math.min(count, n); }
+
+        // Every sample is fetched at the same time: the general one, the numericals, and one per rare type / level asked for
+        // (normal MCQs and medium questions are most of the bank, so the general sample already has plenty of them).
+        const extraSize = (n) => Math.min(200, Math.max(30, Math.ceil(n / chapterList.length) * 10));
+        const jobs = [fetchSet({ examType: examTag }, perChapter)];
+        if (numericalCount > 0) jobs.push(fetchSet({ examType: 'ANY', type: 'numerical' }, Math.min(200, Math.max(30, numericalCount * 10))));
+        for (const [t, n] of Object.entries(typeCounts)) if (t !== 'MCQ') jobs.push(fetchSet({ examType: 'ANY', type: TYPE_FILTER[t] }, extraSize(n)));
+        for (const [l, n] of Object.entries(levelCounts)) if (l !== 'medium') jobs.push(fetchSet({ examType: 'ANY', level: [l] }, extraSize(n)));
+        let candidates = (await Promise.all(jobs)).flat();
         // Not enough questions carry this exam's tag: widen to the whole JEE + NEET bank (preferred ones stay first).
         if (examTag !== 'ANY' && candidates.filter(q => !q.keyProblem).length < count * 2) {
             candidates = candidates.concat(await fetchSet({ examType: 'ANY' }, perChapter));
-        }
-        if (numericalCount > 0) {
-            candidates = candidates.concat(await fetchSet({ examType: 'ANY', type: 'numerical' }, Math.min(200, Math.max(30, numericalCount * 10))));
         }
         // a chapter filter on the database can widen for unknown biology chapter names; keep only the chosen chapters
         if (chapters.length) {
@@ -255,7 +285,7 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
         }
 
         const { canonicalizeChapter: canon } = require('../config/subjectDatabases');
-        const result = pickQuestions({ candidates, count, numericalCount, chapters: chapters.map(c => canon(c)), excludeIds, excludeKeys });
+        const result = pickQuestions({ candidates, count, numericalCount, chapters: chapters.map(c => canon(c)), excludeIds, excludeKeys, typeCounts, levelCounts });
         if (failed.length) result.warning = `Could not reach the question database for: ${[...new Set(failed)].join(', ')}. Please try again.`;
         res.json(result);
     } catch (err) {

@@ -1,34 +1,76 @@
 // Lays a paper out on real A4 pages: every block is measured, then the left column is filled, then the right column, then
 // the next page. A subject heading spans both columns; when a subject ends half-way down a page its questions are shared
 // evenly between the two columns before the next subject starts. A question is never split across columns or pages.
-// The screen shows exactly these pages and printing prints exactly these pages, so the preview is the paper.
+// When a question with a picture is a little too tall for the room left in a column, its picture is drawn smaller so the
+// question still fits there (no large empty gaps). The screen shows exactly these pages and printing prints exactly these
+// pages, so the preview is the paper.
 import { useLayoutEffect, useRef, useState, useCallback, Fragment } from 'react';
 import { pack } from './pagePacking.js';
 
 const MM = 96 / 25.4; // CSS px per millimetre
 export const PAGE = { widthMm: 188, heightMm: 270, gapMm: 7, footerMm: 6 }; // content area inside @page margins of 12 x 11 mm
+const MIN_FIG_MM = 22; // a picture is never drawn smaller than this to make a question fit
 
-export default function PagedLayout({ top, blocks, twoCol, fontSizePt, renderBlock, footer, layoutKey = "" }) {
+/**
+ * Picture of a measured question block: how tall its picture is, and how much the block can lose by drawing the picture
+ * smaller. Pictures beside the text only make the block shorter while the picture is taller than the text next to it.
+ */
+function pictureInfo(el) {
+    const fig = el.querySelector('.pq-fig');
+    const img = fig && fig.querySelector('img');
+    if (!img) return null;
+    const figPx = img.getBoundingClientRect().height;
+    if (!(figPx > 0)) return null;
+    const side = fig.classList.contains('side');
+    const main = side ? (el.querySelector('.pq-main')?.getBoundingClientRect().height || 0) : 0;
+    const minFig = Math.min(figPx, Math.max(MIN_FIG_MM * MM, figPx * 0.55));
+    const cut = side ? Math.max(main, figPx) - Math.max(main, minFig) : figPx - minFig;
+    return { figPx, side, main, cut: Math.max(0, cut - 2) };
+}
+
+export default function PagedLayout({
+    top, blocks, twoCol, fontSizePt, lineHeight = 1.38, fontFamily, renderBlock, footer, layoutKey = '', autoFit = true, watermark = null,
+}) {
     const measureRef = useRef(null);
     const [pages, setPages] = useState(null);
     const timer = useRef(null);
+    const lastSig = useRef('');
 
     const colWidthMm = twoCol ? (PAGE.widthMm - PAGE.gapMm) / 2 : PAGE.widthMm;
     // both columns exactly the same width as where their blocks were measured (the column rule takes 0.3 mm)
     const itemWidth = twoCol ? `calc(${colWidthMm}mm - 0.3mm)` : `${PAGE.widthMm}mm`;
     const pageHeight = (PAGE.heightMm - PAGE.footerMm) * MM;
+    const textStyle = { fontSize: `${fontSizePt}pt`, lineHeight, ...(fontFamily ? { fontFamily } : {}) };
+
+    // continued headings are measured too (a one-subject paper prints nothing for them)
+    const contdBlocks = blocks.filter(b => b.kind === 'head').map(b => ({ ...b, key: `${b.key}-contd`, contd: true }));
 
     const measure = useCallback(() => {
         const root = measureRef.current;
         // while the print dialog is open the page is laid out for paper; keep the pages exactly as they were shown
         if (!root || window.matchMedia?.('print').matches) return;
         const heights = {};
-        root.querySelectorAll('[data-mkey]').forEach(el => { heights[el.getAttribute('data-mkey')] = el.getBoundingClientRect().height; });
-        // continued headings are the same height as their originals
-        blocks.forEach(b => { if (b.kind === 'head') heights[`${b.key}-contd`] = heights[b.key]; });
+        const cuts = {};
+        const pics = {};
+        root.querySelectorAll('[data-mkey]').forEach(el => {
+            const key = el.getAttribute('data-mkey');
+            heights[key] = el.getBoundingClientRect().height;
+            const info = autoFit ? pictureInfo(el) : null;
+            if (info) { pics[key] = info; if (info.cut > 0) cuts[key] = info.cut; }
+        });
         const topHeight = heights.__top || 0;
-        setPages({ list: pack(blocks, heights, topHeight, pageHeight, twoCol), heights, topHeight });
-    }, [blocks, pageHeight, twoCol]);
+        const list = pack(blocks, heights, topHeight, pageHeight, twoCol, cuts);
+        // same pages as before (a picture loaded but nothing moved): keep the current pages, nothing is drawn again
+        // (heights and picture sizes are part of it: a shrunk picture's size and an oversized block's zoom depend on them)
+        const sig = JSON.stringify([
+            list.map(p => p.bands.map(bd => [bd.head && bd.head.key, bd.cols.map(c => c.map(b => `${b.key}:${b.fitPx || 0}`))])),
+            Object.entries(heights).map(([k, v]) => `${k}=${Math.round(v)}`),
+            Object.entries(pics).map(([k, v]) => `${k}=${Math.round(v.figPx)}/${Math.round(v.main)}`),
+        ]);
+        if (sig === lastSig.current) return;
+        lastSig.current = sig;
+        setPages({ list, heights, topHeight, pics });
+    }, [blocks, pageHeight, twoCol, autoFit]);
 
     useLayoutEffect(() => {
         measure();
@@ -38,24 +80,38 @@ export default function PagedLayout({ top, blocks, twoCol, fontSizePt, renderBlo
         const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(again) : null;
         root?.querySelectorAll('[data-mkey]').forEach(el => ro?.observe(el));
         root?.addEventListener('load', again, true);
+        root?.addEventListener('error', again, true);
         if (document.fonts?.ready) document.fonts.ready.then(again);
-        return () => { ro?.disconnect(); root?.removeEventListener('load', again, true); clearTimeout(timer.current); };
-    }, [measure, fontSizePt, layoutKey]); // layoutKey: anything else that changes heights (e.g. instructions shown)
+        return () => { ro?.disconnect(); root?.removeEventListener('load', again, true); root?.removeEventListener('error', again, true); clearTimeout(timer.current); };
+    }, [measure, fontSizePt, lineHeight, fontFamily, layoutKey]); // layoutKey: anything else that changes heights
+
+    // picture height for a block that was fitted with a smaller picture
+    const extraFor = (b) => {
+        const info = b.fitPx && pages?.pics[b.key];
+        if (!info) return undefined;
+        const figPx = info.side ? Math.max(info.main, info.figPx) - b.fitPx : info.figPx - b.fitPx;
+        return { figPx: Math.max(MIN_FIG_MM * MM * 0.9, figPx) };
+    };
 
     return (
         <>
             {/* invisible copy used only to measure every block at its printed width */}
-            <div aria-hidden className="sheet pl-measure" style={{ position: 'absolute', left: -10000, top: 0, visibility: 'hidden', fontSize: `${fontSizePt}pt`, lineHeight: 1.38 }} ref={measureRef}>
+            <div aria-hidden className="sheet pl-measure" style={{ position: 'absolute', left: -10000, top: 0, visibility: 'hidden', ...textStyle }} ref={measureRef}>
                 <div data-mkey="__top" style={{ width: `${PAGE.widthMm}mm`, display: 'flow-root' }}>{top}</div>
-                {blocks.map(b => (
+                {[...blocks, ...contdBlocks].map(b => (
                     <div key={b.key} data-mkey={b.key} style={{ width: b.kind === 'head' ? `${PAGE.widthMm}mm` : itemWidth, display: 'flow-root' }}>{renderBlock(b)}</div>
                 ))}
             </div>
 
             {!pages && <div className="sheet-page mx-auto bg-white shadow-lg" style={{ width: '210mm', height: '297mm' }} />}
             {pages && pages.list.map((p, pi) => (
-                <div key={pi} className="sheet sheet-page mx-auto mb-6 bg-white shadow-lg" style={{ width: '210mm', height: '297mm', padding: '12mm 11mm', fontSize: `${fontSizePt}pt`, lineHeight: 1.38, position: 'relative', overflow: 'hidden' }}>
-                    <div style={{ height: `${PAGE.heightMm - PAGE.footerMm}mm`, overflow: 'hidden' }}>
+                <div key={pi} className="sheet sheet-page mx-auto mb-6 bg-white shadow-lg" style={{ width: '210mm', height: '297mm', padding: '12mm 11mm', ...textStyle, position: 'relative', overflow: 'hidden' }}>
+                    {watermark && (
+                        <div className="sheet-mark" aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 0 }}>
+                            <img src={watermark.src} alt="" style={{ width: `${Math.round(110 * watermark.scale)}mm`, height: 'auto', opacity: watermark.opacity }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                        </div>
+                    )}
+                    <div style={{ height: `${PAGE.heightMm - PAGE.footerMm}mm`, overflow: 'hidden', position: 'relative', zIndex: 1 }}>
                         {pi === 0 && <div style={{ display: 'flow-root' }}>{top}</div>}
                         {p.bands.map((bd, bi) => (
                             <Fragment key={bi}>
@@ -69,9 +125,9 @@ export default function PagedLayout({ top, blocks, twoCol, fontSizePt, renderBlo
                                             {col.map(b => {
                                                 // a question taller than a whole page (a very long solution) is shrunk to fit instead of being cut off
                                                 const room = pageHeight - (bd.head ? (pages.heights[bd.head.key] || 0) : 0) - (pi === 0 ? pages.topHeight : 0);
-                                                const bh = pages.heights[b.key] || 0;
+                                                const bh = (pages.heights[b.key] || 0) - (b.fitPx || 0);
                                                 const zoom = bh > room && room > 0 ? Math.max(0.5, (room - 8) / bh) : 1;
-                                                return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b)}</div>;
+                                                return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b))}</div>;
                                             })}
                                         </div>
                                     ))}
@@ -79,7 +135,7 @@ export default function PagedLayout({ top, blocks, twoCol, fontSizePt, renderBlo
                             </Fragment>
                         ))}
                     </div>
-                    <div className="sheet-foot" style={{ position: 'absolute', left: '11mm', right: '11mm', bottom: '10mm', textAlign: 'center', fontSize: '0.85em' }}>
+                    <div className="sheet-foot" style={{ position: 'absolute', left: '11mm', right: '11mm', bottom: '10mm', textAlign: 'center', fontSize: '0.85em', zIndex: 1 }}>
                         {footer ? footer(pi + 1, pages.list.length) : `Page ${pi + 1} of ${pages.list.length}`}
                     </div>
                 </div>

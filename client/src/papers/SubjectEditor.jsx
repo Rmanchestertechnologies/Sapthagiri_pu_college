@@ -7,13 +7,15 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Wand2, Search, Plus, Repeat2, Trash2, ArrowUp, ArrowDown, Save, Check, X, Loader2 } from 'lucide-react';
 import api from '../api';
 import QuestionPreviewCard from '../components/question/QuestionPreviewCard';
-import { loadExam, saveSubject, errorText, questionKey, qid, isNumericalQ } from './paperApi';
+import { loadExam, saveSubject, errorText, questionKey, qid, isNumericalQ, rememberQuestions } from './paperApi';
 import { TopBar, Btn, Loading, ErrorBox } from './ui';
 import SwapDialog from './SwapDialog';
 import Badges from './Badges';
-import { EXAM_TYPES } from './examTypes';
+import { EXAM_TYPES, QUESTION_TYPES, DIFFICULTY_LEVELS, typeKeyOf, levelKeyOf, typeLabel } from './examTypes';
+import MixPanel from './MixPanel';
+import { mixTooBig } from './mixMath';
 
-const LEVELS = [['', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
+const nonZero = (counts) => Object.fromEntries(Object.entries(counts || {}).filter(([, n]) => Number(n) > 0));
 const listParams = { paramsSerializer: { indexes: null } }; // chapter=a&chapter=b (chapter names may contain commas)
 
 export default function SubjectEditor() {
@@ -35,7 +37,12 @@ export default function SubjectEditor() {
     const [metaLoading, setMetaLoading] = useState(false);
     const [chapters, setChapters] = useState([]);
     const [concepts, setConcepts] = useState([]);
-    const [level, setLevel] = useState('');
+    const [typesOn, setTypesOn] = useState(false);
+    const [typeCounts, setTypeCounts] = useState({});
+    const [levelsOn, setLevelsOn] = useState(false);
+    const [levelCounts, setLevelCounts] = useState({});
+    const [browseType, setBrowseType] = useState('');
+    const [level, setLevel] = useState(''); // difficulty filter of "Pick by hand"
     const [chapterSearch, setChapterSearch] = useState('');
     const [filling, setFilling] = useState(false);
 
@@ -107,7 +114,8 @@ export default function SubjectEditor() {
     };
 
     // ── auto-fill ───────────────────────────────────────────────────────────────
-    const autoFill = async () => {
+    // plain = ignore the type / difficulty numbers (used by "fill the rest with any questions")
+    const autoFill = async (plain = false) => {
         const needMcq = Math.max(0, mcqSlots - mcqChosen.length);
         const needNum = Math.max(0, numSlots - numChosen.length);
         if (needMcq + needNum === 0) { setNotice({ kind: 'ok', text: 'Every slot is already filled. Swap or remove a question to change it.' }); return; }
@@ -118,7 +126,8 @@ export default function SubjectEditor() {
                 classLevel,
                 chapters,
                 concepts,
-                levels: level ? [level] : [],
+                typeCounts: !plain && typesOn ? nonZero(typeCounts) : undefined,
+                levelCounts: !plain && levelsOn ? nonZero(levelCounts) : undefined,
                 examType: exam.kind,
                 count: needMcq + needNum,
                 numericalCount: needNum,
@@ -128,9 +137,16 @@ export default function SubjectEditor() {
             const got = (res.data.questions || []).filter(q => !takenIds.has(qid(q)) && !takenKeys.has(questionKey(q)));
             update([...chosen, ...got]);
             const short = (needMcq + needNum) - got.length;
+            // which asked-for types / levels ran out
+            const missing = [
+                ...Object.entries(res.data.shortByType || {}).map(([k, n]) => `${n} ${(QUESTION_TYPES.find(t => t.key === k) || {}).label || k}`),
+                ...Object.entries(res.data.shortByLevel || {}).map(([k, n]) => `${n} ${k}`),
+            ];
+            // the notice button calls auto-fill as the screen is when it is pressed, so the questions added just now are kept
+            const fillRest = short > 0 && !plain && (typesOn || levelsOn) ? { label: 'Fill the rest with any questions', fillRest: true } : null;
             if (res.data.warning) setNotice({ kind: 'warn', text: res.data.warning });
-            else if (got.length === 0) setNotice({ kind: 'warn', text: 'No new questions found for these chapters. Choose more chapters or clear the filters and try again.' });
-            else if (short > 0) setNotice({ kind: 'warn', text: `Added ${got.length}. Only these many fresh questions are in the chosen chapters - choose more chapters to fill the other ${short}.` });
+            else if (got.length === 0) setNotice({ kind: 'warn', text: missing.length ? `Not found in these chapters: ${missing.join(', ')}. Choose more chapters or lower the numbers.` : 'No new questions found for these chapters. Choose more chapters or clear the filters and try again.', action: fillRest });
+            else if (short > 0) setNotice({ kind: 'warn', text: `Added ${got.length}. ${missing.length ? `Not enough in these chapters: ${missing.join(', ')}.` : 'Only these many fresh questions are in the chosen chapters.'} Choose more chapters to fill the other ${short}.`, action: fillRest });
             else setNotice({ kind: 'ok', text: `Added ${got.length} questions. Check them, then press “Save & go back”.` });
             setTab('chosen');
         } catch (e) {
@@ -153,6 +169,7 @@ export default function SubjectEditor() {
                     chapter: chapters.length ? chapters : undefined,
                     concept: concepts.length ? concepts : undefined,
                     level: level || undefined,
+                    type: browseType || undefined,
                     search: search.trim() || undefined,
                 },
             });
@@ -167,9 +184,9 @@ export default function SubjectEditor() {
             if (req !== browseReq.current) return;
             setBrowse(b => ({ ...b, loading: false, error: errorText(e, 'Could not load questions.') }));
         }
-    }, [subjectName, classLevel, chapters, concepts, level, search, numSlots]);
+    }, [subjectName, classLevel, chapters, concepts, level, browseType, search, numSlots]);
 
-    useEffect(() => { if (exam && tab === 'browse') loadBrowse(1); }, [exam, tab, chapters, concepts, level, classLevel]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (exam && tab === 'browse') loadBrowse(1); }, [exam, tab, chapters, concepts, level, browseType, classLevel]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const canAdd = (q) => {
         if (takenIds.has(qid(q))) return 'Added';
@@ -193,6 +210,7 @@ export default function SubjectEditor() {
         try {
             const ids = chosen.slice(0, sub.count).map(qid);
             await saveSubject(id, subjectName, ids);
+            rememberQuestions(chosen); // the paper screen then shows them without loading them again
             setDirty(false);
             setExam(ex => ({ ...ex, subjects: ex.subjects.map(s => (s.name === subjectName ? { ...s, ids } : s)) }));
             if (thenBack) navigate(backTo);
@@ -212,6 +230,13 @@ export default function SubjectEditor() {
     if (!exam || !sub) return <div className="min-h-screen bg-slate-50"><TopBar back={backTo} title={subjectName} /><Loading text="Opening…" /></div>;
 
     const full = chosen.length >= sub.count;
+    const roomOther = Math.max(0, mcqSlots - mcqChosen.length);
+    const roomNum = Math.max(0, numSlots - numChosen.length);
+    const tooBig = mixTooBig({ typesOn, typeCounts, levelsOn, levelCounts, roomOther, roomAll: roomOther + roomNum });
+    const mixNow = (f, order) => {
+        const m = chosen.reduce((acc, q) => ({ ...acc, [f(q)]: (acc[f(q)] || 0) + 1 }), {});
+        return order.filter(k => m[k]).map(k => [k, m[k]]);
+    };
     const optionStyle = (EXAM_TYPES[exam.kind] || EXAM_TYPES.ASSIGNMENT).optionStyle;
     const visibleChapters = meta.chapters.filter(c => !chapterSearch.trim() || c.toLowerCase().includes(chapterSearch.trim().toLowerCase()));
     const toggle = (list, setList, v) => setList(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
@@ -292,14 +317,13 @@ export default function SubjectEditor() {
                             </>
                         )}
 
-                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Difficulty</p>
-                        <div className="mb-4 grid grid-cols-4 gap-1">
-                            {LEVELS.map(([v, l]) => (
-                                <button key={v} onClick={() => setLevel(v)} className={`rounded-lg border px-1 py-1.5 text-xs font-semibold ${level === v ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{l}</button>
-                            ))}
-                        </div>
+                        <MixPanel
+                            typesOn={typesOn} setTypesOn={setTypesOn} typeCounts={typeCounts} setTypeCounts={setTypeCounts}
+                            levelsOn={levelsOn} setLevelsOn={setLevelsOn} levelCounts={levelCounts} setLevelCounts={setLevelCounts}
+                            roomOther={roomOther} roomNum={roomNum} roomAll={roomOther + roomNum}
+                        />
 
-                        <Btn onClick={autoFill} busy={filling} disabled={full} className="w-full py-3">
+                        <Btn onClick={() => autoFill(false)} busy={filling} disabled={full || tooBig} className="w-full py-3">
                             <Wand2 className="h-4 w-4" /> {full ? 'All slots filled' : `Auto-fill ${sub.count - chosen.length} question${sub.count - chosen.length === 1 ? '' : 's'}`}
                         </Btn>
                         <p className="mt-2 text-xs text-slate-500">Auto-fill never repeats a question and prefers questions not used in earlier papers.</p>
@@ -315,13 +339,24 @@ export default function SubjectEditor() {
 
                     {notice && (
                         <div className={`mb-3 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${notice.kind === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : notice.kind === 'warn' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
-                            <span className="flex-1">{notice.text}</span>
+                            <span className="flex-1">
+                                {notice.text}
+                                {notice.action && <button onClick={() => autoFill(true)} className="mt-2 block rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700">{notice.action.label}</button>}
+                            </span>
                             <button onClick={() => setNotice(null)}><X className="h-4 w-4" /></button>
                         </div>
                     )}
 
                     {tab === 'chosen' && (
                         <div className="space-y-3">
+                            {chosen.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+                                    <span className="font-bold text-slate-800">In this subject:</span>
+                                    <span>{mixNow(typeKeyOf, [...QUESTION_TYPES.map(t => t.key), 'NUMERICAL']).map(([k, n]) => `${n} ${typeLabel(k)}`).join(' · ')}</span>
+                                    <span className="text-slate-300">|</span>
+                                    <span>{mixNow(levelKeyOf, DIFFICULTY_LEVELS.map(l => l.key)).map(([k, n]) => `${n} ${k}`).join(' · ')}</span>
+                                </div>
+                            )}
                             {chosen.length === 0 && (
                                 <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-10 text-center">
                                     <p className="font-semibold text-slate-700">No questions chosen yet</p>
@@ -355,6 +390,21 @@ export default function SubjectEditor() {
                                 </div>
                                 <Btn type="submit" kind="light">Search</Btn>
                             </form>
+                            <div className="flex flex-wrap gap-2">
+                                <select value={browseType} onChange={e => setBrowseType(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700">
+                                    <option value="">All types</option>
+                                    <option value="mcq">Normal MCQ</option>
+                                    <option value="statement">Statement based</option>
+                                    <option value="assertion">Assertion & Reason</option>
+                                    <option value="match">Match the columns</option>
+                                    <option value="diagram">Diagram / picture</option>
+                                    {numSlots > 0 && <option value="numerical">Numerical</option>}
+                                </select>
+                                <select value={level} onChange={e => setLevel(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700">
+                                    <option value="">Any difficulty</option>
+                                    {DIFFICULTY_LEVELS.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}
+                                </select>
+                            </div>
                             <p className="text-xs text-slate-500">{chapters.length ? `${chapters.length} chapter(s) chosen on the left` : 'All chapters'} · {browse.total} questions</p>
                             {browse.error && <ErrorBox text={browse.error} onRetry={() => loadBrowse(1)} />}
                             {browse.items.map(q => {

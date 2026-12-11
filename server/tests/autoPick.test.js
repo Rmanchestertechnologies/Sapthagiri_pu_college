@@ -63,4 +63,66 @@ describe('autoPick.pickQuestions', () => {
         const second = pickQuestions({ candidates: bankAfter, count: 15 });
         expect(second.questions.some(q => usedIds.has(q._id))).toBe(false);
     });
+
+    // a mixed bank: 10 of each type x level
+    const mixedBank = () => {
+        const out = [];
+        let n = 0;
+        for (const type of ['MCQ', 'STATEMENT_BASED', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'DIAGRAM_BASED'])
+            for (const level of ['easy', 'medium', 'hard'])
+                for (let i = 0; i < 4; i++) { n += 1; out.push(mk(`${type}-${level}-${i}`, i % 2 ? 'Ch1' : 'Ch2', { type, level, questionText: `Q number ${n}` })); }
+        return out;
+    };
+    const tally = (list, f) => list.reduce((m, q) => ({ ...m, [f(q)]: (m[f(q)] || 0) + 1 }), {});
+
+    test('gives exactly the number of each question type asked for; the rest can be any type', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 12, typeCounts: { ASSERTION_REASON: 3, MATCH_FOLLOWING: 2 }, seed: 7 });
+        const t = tally(res.questions, q => q.type);
+        expect(res.delivered).toBe(12);
+        expect(t.ASSERTION_REASON).toBeGreaterThanOrEqual(3);
+        expect(t.MATCH_FOLLOWING).toBeGreaterThanOrEqual(2);
+        expect(res.shortByType).toEqual({});
+    });
+
+    test('when every slot is given a type, the paper has exactly that mix', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 10, typeCounts: { MCQ: 4, STATEMENT_BASED: 3, DIAGRAM_BASED: 3 }, seed: 8 });
+        expect(tally(res.questions, q => q.type)).toEqual({ MCQ: 4, STATEMENT_BASED: 3, DIAGRAM_BASED: 3 });
+    });
+
+    test('gives exactly the difficulty mix asked for', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 12, levelCounts: { easy: 2, medium: 4, hard: 6 }, seed: 9 });
+        expect(tally(res.questions, q => q.level)).toEqual({ easy: 2, medium: 4, hard: 6 });
+    });
+
+    test('type mix and difficulty mix together', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 10, typeCounts: { ASSERTION_REASON: 4, MCQ: 6 }, levelCounts: { hard: 5, easy: 5 }, seed: 10 });
+        expect(tally(res.questions, q => q.type)).toEqual({ ASSERTION_REASON: 4, MCQ: 6 });
+        expect(tally(res.questions, q => q.level)).toEqual({ hard: 5, easy: 5 });
+    });
+
+    test('says how many of a type or level could not be found', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 20, typeCounts: { MATCH_FOLLOWING: 15 }, seed: 11 });
+        expect(res.shortByType.MATCH_FOLLOWING).toBe(3); // only 12 match questions exist
+        const hard = pickQuestions({ candidates: mixedBank(), count: 30, levelCounts: { hard: 25 }, seed: 11 });
+        expect(hard.shortByLevel.hard).toBe(5); // only 20 hard questions exist
+        expect(new Set(res.questions.map(q => q._id)).size).toBe(res.questions.length);
+    });
+
+    test('numericals stay last and difficulty counts include them', () => {
+        const num = (id, level) => ({ ...mk(id, 'Ch1'), type: 'NUMERICAL', level, questionText: 'num ' + id, opt_a: '', opt_b: '', opt_c: '', opt_d: '' });
+        const cands = [...mixedBank(), num('n1', 'hard'), num('n2', 'hard'), num('n3', 'easy')];
+        const res = pickQuestions({ candidates: cands, count: 6, numericalCount: 2, levelCounts: { hard: 6 }, seed: 12 });
+        expect(res.questions.slice(-2).map(q => q._id).sort()).toEqual(['n1', 'n2']);
+        expect(res.questions.every(q => q.level === 'hard')).toBe(true);
+    });
+
+    test('a rare type asked for is not crowded out when every difficulty slot is given a number', () => {
+        // many medium MCQs come first; the only assertion-reason question is also medium
+        const mcqs = Array.from({ length: 30 }, (_, i) => mk('m' + i, 'Ch1', { level: i % 3 === 0 ? 'hard' : i % 3 === 1 ? 'easy' : 'medium', questionText: 'mcq ' + i }));
+        const ar = mk('ar', 'Ch1', { type: 'ASSERTION_REASON', level: 'medium', questionText: 'the only AR' });
+        const res = pickQuestions({ candidates: [...mcqs, ar], count: 9, typeCounts: { ASSERTION_REASON: 1 }, levelCounts: { easy: 3, medium: 3, hard: 3 }, seed: 13 });
+        expect(res.questions.map(q => q._id)).toContain('ar');
+        expect(res.shortByType).toEqual({});
+        expect(res.shortByLevel).toEqual({});
+    });
 });

@@ -1,9 +1,14 @@
 // Page packing for PagedLayout, kept free of React so the tests can run it.
 
-/** Packs measured blocks into pages. Pure (tested). heights: block key -> px. */
-export function pack(blocks, heights, topHeight, pageHeight, twoCol) {
+/**
+ * Packs measured blocks into pages. Pure (tested). heights: block key -> px.
+ * cuts (optional): block key -> px the block can lose by drawing its picture smaller. A block that is a little too tall for
+ * the room left is placed anyway with a smaller picture (it is returned as { ...block, fitPx }) instead of leaving the rest
+ * of the column empty.
+ */
+export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}) {
     const nCols = twoCol ? 2 : 1;
-    const h = (b) => heights[b.key] || 0;
+    const h = (b) => (heights[b.key] || 0) - (b.fitPx || 0);
     const pages = [];
     let page = { bands: [], used: topHeight, fresh: !topHeight };
     let band = null;
@@ -50,8 +55,15 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol) {
         const need = b.keepWithNext && blocks[i + 1] ? bh + h(blocks[i + 1]) : bh;
         // a block taller than a whole page still goes on its own page instead of being pushed on forever
         const freshPage = page.fresh && page.bands.length === 1 && band.colH.every(x => x === 0);
+        const room = avail - band.colH[band.col];
+        const cut = Math.max(0, cuts[b.key] || 0);
         if (band.colH[band.col] + need <= avail || freshPage) {
             band.cols[band.col].push(b); band.colH[band.col] += bh; i += 1;
+        } else if (!b.keepWithNext && cut > 0 && bh - cut <= room) {
+            // fits with a smaller picture: shrink the picture just enough
+            const fitPx = Math.min(cut, Math.ceil(bh - room) + 1);
+            const placed = { ...b, fitPx };
+            band.cols[band.col].push(placed); band.colH[band.col] += bh - fitPx; i += 1;
         } else if (band.col < nCols - 1) {
             band.col += 1;
         } else if (band.head && !band.head.contd && band.colH.every(x => x === 0) && !page.fresh && h(band.head) + need <= pageHeight) {

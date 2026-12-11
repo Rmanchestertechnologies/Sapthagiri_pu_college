@@ -1,7 +1,7 @@
 import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../../context/AuthContext';
 import { useNavigate, useSearchParams, Routes, Route, Navigate } from 'react-router-dom';
-import { Trash2, Eye, Clock, ChevronDown, Search, AlertCircle, FilePlus2, Zap, ClipboardList, Database, Target, ArrowRight, FolderOpen, Pencil, Check, ArrowDownUp, Star, Folder, LayoutGrid, List, X, Trophy, BookOpen, BarChart3, Atom, FlaskConical, Sigma, Dna, Leaf, PawPrint } from 'lucide-react';
+import { Trash2, Eye, Clock, ChevronDown, Search, AlertCircle, FilePlus2, Zap, ClipboardList, Database, Target, ArrowRight, FolderOpen, Pencil, Check, ArrowDownUp, Folder, LayoutGrid, List, X, Trophy, BookOpen, BarChart3, Atom, FlaskConical, Sigma, Dna, Leaf, PawPrint } from 'lucide-react';
 import { motion, LayoutGroup } from 'framer-motion';
 import { AnimatedNumber, SPRING } from '../../ui/motion';
 
@@ -49,8 +49,7 @@ import TeacherOmr from '../teacher/omr/TeacherOmr';
 import PaperHome from '../../papers/PaperHome';
 import api from '../../api';
 import { AdminShell } from './admin-dashboard/AdminShell';
-import CommandCenter from './admin-dashboard/CommandCenter';
-import DraftsStrip from '../../ui/DraftsStrip';
+import { FLOW } from '../../papers/paperApi';
 
 const DashboardHome = ({ view = 'home' }) => {
     const { user, logout } = useContext(AuthContext);
@@ -166,16 +165,6 @@ const DashboardHome = ({ view = 'home' }) => {
     useEffect(() => { if (view === 'commissioned') setIsExamSubjectsOpen(true); }, [view]);
     const [isSavedPapersOpen, setIsSavedPapersOpen] = useState(true);
     const [paperView, setPaperView] = useState('list');
-    const [pinned, setPinned] = useState(() => {
-        try { return new Set(JSON.parse(localStorage.getItem('pinned-papers') || '[]').map(String)); } catch { return new Set(); }
-    });
-    const togglePin = (id) => setPinned(prev => {
-        const next = new Set(prev);
-        const key = String(id);
-        if (next.has(key)) next.delete(key); else next.add(key);
-        try { localStorage.setItem('pinned-papers', JSON.stringify([...next])); } catch { /* storage unavailable */ }
-        return next;
-    });
     const [paperSort, setPaperSort] = useState('newest');
     const [visiblePapers, setVisiblePapers] = useState(9);
     const [savedPapersCategory, setSavedPapersCategory] = useState('ALL');
@@ -531,7 +520,7 @@ const DashboardHome = ({ view = 'home' }) => {
                 <div>
                     <p className="text-xs font-semibold text-slate-500 flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · Academic session 2025–26</p>
                     <h2 className="font-display mt-1 text-[28px] sm:text-[34px] tracking-tight text-[#1e1b4b] !normal-case">{(() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })()}, Admin</h2>
-                    <p className="mt-1 text-sm text-slate-500">Here is where every department stands across your commissioned exams and saved papers.</p>
+                    <p className="mt-1 text-sm text-slate-500">Create a question paper, or open a saved one below.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                     <button onClick={() => navigate('/papers/new')}
@@ -555,10 +544,6 @@ const DashboardHome = ({ view = 'home' }) => {
                 ))}
             </div>
 
-            <DraftsStrip />
-
-            <CommandCenter showShortcuts={false} papers={allPapers} exams={commissionedExams} pinned={pinned} onTogglePin={togglePin}
-                onOpenPaper={(p) => navigate(`/admin/dashboard/preview/${p._id || p.id}`)} go={navigate} />
             </>)}
 
             {view === 'commissioned' && (<>
@@ -968,7 +953,8 @@ const DashboardHome = ({ view = 'home' }) => {
                                                     examType: p.examType || p.exam_type || 'CET',
                                                 });
                                             };
-                                            const open = () => navigate(`/admin/dashboard/preview/${pId}`);
+                                            // papers made with the new paper maker open in it (subjects, print settings); older papers open in the old preview
+                                            const open = () => navigate(p.metadata?.flow === FLOW ? `/papers/${pId}` : `/admin/dashboard/preview/${pId}`);
 
                                             if (paperView === 'list') {
                                                 return (
@@ -983,8 +969,6 @@ const DashboardHome = ({ view = 'home' }) => {
                                                         <span className={`hidden sm:inline text-[11px] font-extrabold px-2.5 py-1 rounded-full border uppercase ${accent.chip}`}>{examLabel}</span>
                                                         <button type="button" onClick={(e) => { e.stopPropagation(); open(); }} className="h-9 px-4 rounded-xl bg-[#1e1b4b] text-indigo-300 text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"><Eye size={14} /> View</button>
                                                         <button type="button" onClick={openStats} title="View paper analysis" className="h-9 px-3 rounded-xl bg-amber-50 text-[#1e1b4b] border border-amber-200 text-xs font-extrabold cursor-pointer">Stats</button>
-                                                        <button type="button" onClick={(e) => { e.stopPropagation(); togglePin(pId); }} aria-pressed={pinned.has(String(pId))} title={pinned.has(String(pId)) ? 'Unpin' : 'Pin to dashboard'} aria-label="Pin paper"
-                                                            className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer hover:bg-amber-50 ${pinned.has(String(pId)) ? 'text-indigo-500' : 'text-slate-300 hover:text-indigo-500'}`}><Star size={17} className={pinned.has(String(pId)) ? 'fill-indigo-400' : ''} /></button>
                                                         <button type="button" disabled={isDeleting} onClick={(e) => handleDeletePaper(e, p)} title="Delete paper" aria-label="Delete paper"
                                                             className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 cursor-pointer">{isDeleting ? <span className="animate-spin text-xs">⏳</span> : <Trash2 className="w-4 h-4" />}</button>
                                                     </motion.div>
@@ -1003,8 +987,6 @@ const DashboardHome = ({ view = 'home' }) => {
                                                                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 flex items-center gap-1.5"><SubIcon size={12} />{p.subject || 'All Subjects'}</span>
                                                             </div>
                                                             <div className="flex items-center -mr-2 -mt-1 shrink-0">
-                                                            <button type="button" onClick={(e) => { e.stopPropagation(); togglePin(pId); }} aria-pressed={pinned.has(String(pId))} title={pinned.has(String(pId)) ? 'Unpin' : 'Pin to dashboard'} aria-label="Pin paper"
-                                                                className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer hover:bg-amber-50 ${pinned.has(String(pId)) ? 'text-indigo-500' : 'text-slate-300 hover:text-indigo-500'}`}><Star size={17} className={pinned.has(String(pId)) ? 'fill-indigo-400' : ''} /></button>
                                                             <button type="button" disabled={isDeleting} onClick={(e) => handleDeletePaper(e, p)} title="Delete paper" aria-label="Delete paper"
                                                                 className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-slate-300 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 cursor-pointer">{isDeleting ? <span className="animate-spin text-xs">⏳</span> : <Trash2 className="w-4 h-4" />}</button>
                                                             </div>

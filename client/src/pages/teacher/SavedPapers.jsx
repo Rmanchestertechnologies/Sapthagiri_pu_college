@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
+import { FLOW } from '../../papers/paperApi';
 
 
 import PaperRenderer, { DEFAULT_SETTINGS, SettingsPanel } from '../../components/PaperRenderer';
@@ -850,7 +851,7 @@ const SavedPapers = () => {
                                             </button>
                                             <button
                                                 style={S.btnView}
-                                                onClick={() => setSelectedPaper(p)}
+                                                onClick={() => (p.metadata?.flow === FLOW ? navigate(`/papers/${p._id || p.id}`) : setSelectedPaper(p))}
                                                 onMouseEnter={e => { e.currentTarget.style.background = '#2563eb'; e.currentTarget.style.color = '#fff'; }}
                                                 onMouseLeave={e => { e.currentTarget.style.background = '#001f6d'; e.currentTarget.style.color = '#c5a059'; }}
                                             >

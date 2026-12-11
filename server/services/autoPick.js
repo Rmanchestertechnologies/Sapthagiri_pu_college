@@ -81,7 +81,40 @@ function spreadOverChapters(list, n, chapterOrder, rng) {
     return out;
 }
 
-function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapters = [], excludeIds = [], excludeKeys = [], seed } = {}) {
+/** Question types a teacher can ask for by number (numericals are counted separately, see numericalCount). */
+const TYPES = ['MCQ', 'STATEMENT_BASED', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'DIAGRAM_BASED'];
+const LEVELS = ['easy', 'medium', 'hard'];
+
+/** The type used for counting: true/false and anything unknown count as a normal MCQ. */
+function typeOf(q) {
+    if (isNumerical(q)) return 'NUMERICAL';
+    const t = String((q && q.type) || '').toUpperCase();
+    return TYPES.includes(t) ? t : 'MCQ';
+}
+function levelOf(q) {
+    const l = String((q && q.level) || '').toLowerCase();
+    return LEVELS.includes(l) ? l : 'medium';
+}
+
+/** Cleans a {key: number} map to whole numbers >= 0 for the allowed keys only. */
+function cleanCounts(map, keys) {
+    const out = {};
+    if (!map || typeof map !== 'object') return out;
+    for (const k of keys) {
+        const raw = map[k] !== undefined ? map[k] : map[k.toLowerCase()];
+        const n = Math.max(0, parseInt(raw, 10) || 0);
+        if (n > 0) out[k] = n;
+    }
+    return out;
+}
+const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+
+/**
+ * typeCounts  {MCQ: 10, ASSERTION_REASON: 5, ...} - how many of each type among the non-numerical questions; the rest
+ *             (count - numericalCount - total of typeCounts) may be any type.
+ * levelCounts {easy: 5, medium: 10, hard: 10} - how many of each difficulty among all the questions; the rest may be any level.
+ */
+function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapters = [], excludeIds = [], excludeKeys = [], typeCounts, levelCounts, seed } = {}) {
     const rng = rngFor(seed);
     const want = Math.max(0, parseInt(count, 10) || 0);
     const wantNum = Math.min(want, Math.max(0, parseInt(numericalCount, 10) || 0));
@@ -101,10 +134,71 @@ function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapter
         fresh.push(q);
     }
 
-    const numericals = fresh.filter(isNumerical);
-    const others = fresh.filter(q => !isNumerical(q));
-    const pickedNum = spreadOverChapters(numericals, wantNum, chapters, rng);
-    const pickedOther = spreadOverChapters(others, want - wantNum, chapters, rng);
+    // slots still open, per type and per level ("any" = no particular type / level asked for)
+    const typeLeft = cleanCounts(typeCounts, TYPES);
+    let typeTotal = sum(typeLeft);
+    // more asked for than there are slots: trim from the last type so the numbers fit
+    for (const k of [...TYPES].reverse()) {
+        if (typeTotal <= want - wantNum) break;
+        if (!typeLeft[k]) continue;
+        const cut = Math.min(typeLeft[k], typeTotal - (want - wantNum));
+        typeLeft[k] -= cut; typeTotal -= cut;
+    }
+    const levelLeft = cleanCounts(levelCounts, LEVELS);
+    let levelTotal = sum(levelLeft);
+    for (const k of [...LEVELS].reverse()) {
+        if (levelTotal <= want) break;
+        if (!levelLeft[k]) continue;
+        const cut = Math.min(levelLeft[k], levelTotal - want);
+        levelLeft[k] -= cut; levelTotal -= cut;
+    }
+    const typeAsked = { ...typeLeft };
+    const levelAsked = { ...levelLeft };
+    let anyType = want - wantNum - typeTotal;
+    let anyLevel = want - levelTotal;
+    let numLeft = wantNum;
+
+    // Takes q if a type slot and a level slot are open for it (a slot asked for by name is used before an "any" slot).
+    const take = (q) => {
+        const t = typeOf(q);
+        const l = levelOf(q);
+        let typeSlot;
+        if (t === 'NUMERICAL') typeSlot = numLeft > 0 ? 'num' : null;
+        else typeSlot = typeLeft[t] > 0 ? t : (anyType > 0 ? 'any' : null);
+        if (!typeSlot) return false;
+        const levelSlot = levelLeft[l] > 0 ? l : (anyLevel > 0 ? 'any' : null);
+        if (!levelSlot) return false;
+        if (typeSlot === 'num') numLeft -= 1; else if (typeSlot === 'any') anyType -= 1; else typeLeft[typeSlot] -= 1;
+        if (levelSlot === 'any') anyLevel -= 1; else levelLeft[levelSlot] -= 1;
+        return true;
+    };
+
+    const numericals = spreadOverChapters(fresh.filter(isNumerical), Infinity, chapters, rng);
+    const others = spreadOverChapters(fresh.filter(q => !isNumerical(q)), Infinity, chapters, rng);
+    const pickedNum = [];
+    const pickedOther = [];
+    const chosen = new Set();
+    // only = 'type': questions of a type asked for by number; 'level': of a difficulty asked for; 'all': any question
+    const run = (list, into, only) => {
+        for (const q of list) {
+            if (chosen.has(q)) continue;
+            if (only === 'type' && !(typeLeft[typeOf(q)] > 0)) continue;
+            if (only === 'level' && !(levelLeft[levelOf(q)] > 0)) continue;
+            if (take(q)) { chosen.add(q); into.push(q); }
+        }
+    };
+    // The scarce ones choose first: a type asked for by number (e.g. assertion-reason) before a difficulty asked for, and
+    // both before everything else - otherwise common questions could take the difficulty slots a rare type needs.
+    run(numericals, pickedNum, 'level');
+    run(numericals, pickedNum, 'all');
+    run(others, pickedOther, 'type');
+    run(others, pickedOther, 'level');
+    run(others, pickedOther, 'all');
+
+    const shortByType = {};
+    for (const k of Object.keys(typeAsked)) if (typeLeft[k] > 0) shortByType[k] = typeLeft[k];
+    const shortByLevel = {};
+    for (const k of Object.keys(levelAsked)) if (levelLeft[k] > 0) shortByLevel[k] = levelLeft[k];
 
     return {
         questions: [...pickedOther, ...pickedNum],
@@ -112,7 +206,9 @@ function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapter
         delivered: pickedOther.length + pickedNum.length,
         shortNumerical: Math.max(0, wantNum - pickedNum.length),
         shortOther: Math.max(0, want - wantNum - pickedOther.length),
+        shortByType,
+        shortByLevel,
     };
 }
 
-module.exports = { pickQuestions, questionKey, isNumerical };
+module.exports = { pickQuestions, questionKey, isNumerical, typeOf, levelOf, TYPES, LEVELS };

@@ -2,7 +2,7 @@
 // paper is done. Tap a subject to choose its questions.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Printer, Pencil, Trash2, ChevronRight, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Printer, Pencil, Trash2, ChevronRight, AlertTriangle, CheckCircle2, SlidersHorizontal } from 'lucide-react';
 import { loadExam, deleteExam, errorText, questionKey, isNumericalQ } from './paperApi';
 import { EXAM_TYPES, KIND_STYLE } from './examTypes';
 import { TopBar, Btn, ProgressBar, Loading, ErrorBox, fmtDate, useHomePath } from './ui';
@@ -58,7 +58,7 @@ export default function ExamOverview() {
                 subtitle={`${t.label} · ${fmtDate(exam.examDate)} · ${exam.duration} min · ${exam.totalMarks} marks`}
                 right={<>
                     <Btn kind="light" onClick={() => navigate(`/papers/${exam.id}/details`)}><Pencil className="h-4 w-4" /><span className="hidden sm:inline">Details</span></Btn>
-                    <Btn kind="green" onClick={() => navigate(`/papers/${exam.id}/print`)} disabled={exam.done === 0}><Printer className="h-4 w-4" />Print / PDF</Btn>
+                    <Btn kind="green" onClick={() => navigate(`/papers/${exam.id}/print`)} disabled={exam.done === 0}><Printer className="h-4 w-4" />Layout & Print</Btn>
                 </>}
             />
             <main className="mx-auto max-w-6xl px-4 py-6">
@@ -72,8 +72,18 @@ export default function ExamOverview() {
                     </div>
                     <ProgressBar value={exam.percent} className="h-3" />
                     {exam.percent >= 100 && problems.length === 0 && (
-                        <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /> All subjects are complete. Press “Print / PDF”.</p>
+                        <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /> All subjects are complete. Press “Layout & Print”.</p>
                     )}
+                </section>
+
+                {/* where the paper's look is set: always shown, so nobody has to hunt for it */}
+                <section className="mb-6 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 sm:flex-row sm:items-center">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white"><SlidersHorizontal className="h-5 w-5" /></span>
+                    <div className="flex-1">
+                        <p className="font-bold text-slate-900">Layout & print settings</p>
+                        <p className="text-sm text-slate-600">1 or 2 columns, options in one line or 2 + 2, option labels, pictures beside or below, font and text size, line spacing, marks, watermark, answer key and solutions. Saved with this paper.</p>
+                    </div>
+                    <Btn onClick={() => navigate(`/papers/${exam.id}/print`)} disabled={exam.done === 0}><Printer className="h-4 w-4" />Open layout & print</Btn>
                 </section>
 
                 {problems.length > 0 && (

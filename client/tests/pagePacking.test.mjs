@@ -65,3 +65,41 @@ test('a question that only fits on a page without its heading is never cut off',
         if (b.cols.flat().some(x => x.key === 'a')) assert.ok((b.head ? 80 : 0) + colMax <= 1000);
     }));
 });
+
+test('a question a little too tall is kept on the page with a smaller picture instead of leaving a gap', () => {
+    // one column, page 1000: a (600) leaves 400; b is 450 but its picture can give up 120 -> placed with fitPx 51
+    const blocks = [item('a', 600), item('b', 450), item('c', 100)];
+    const heights = { a: 600, b: 450, c: 100 };
+    const pages = pack(blocks, heights, 0, 1000, false, { b: 120 });
+    const first = pages[0].bands[0].cols[0];
+    assert.deepEqual(first.map(x => x.key), ['a', 'b']);
+    const b = first[1];
+    assert.ok(b.fitPx >= 50 && b.fitPx <= 120);
+    assert.ok(600 + 450 - b.fitPx <= 1000);
+    assert.deepEqual(order(pages), ['a', 'b', 'c']);
+});
+
+test('a picture is never shrunk more than it can be', () => {
+    const blocks = [item('a', 600), item('b', 600)];
+    const pages = pack(blocks, { a: 600, b: 600 }, 0, 1000, false, { b: 100 });
+    assert.equal(pages.length, 2); // 600 - 100 = 500 still does not fit in 400: next page, full size
+    assert.equal(pages[1].bands[0].cols[0][0].fitPx, undefined);
+});
+
+test('columns with shrunk pictures are never taller than the page (two columns, many sizes)', () => {
+    const blocks = [head('P'), ...Array.from({ length: 40 }, (_, i) => item(`p${i}`, 120 + (i * 71) % 330))];
+    const heights = Object.fromEntries(blocks.map(b => [b.key, b.h]));
+    heights['P-contd'] = 40;
+    const cuts = Object.fromEntries(blocks.filter(b => b.kind === 'item' && b.h > 250).map(b => [b.key, 90]));
+    const pages = pack(blocks, heights, 150, 1000, true, cuts);
+    pages.forEach((p, pi) => {
+        let used = pi === 0 ? 150 : 0;
+        p.bands.forEach(bd => {
+            used += bd.head ? 40 : 0;
+            used += Math.max(0, ...bd.cols.map(c => c.reduce((n, x) => n + heights[x.key] - (x.fitPx || 0), 0)));
+            bd.cols.flat().forEach(x => assert.ok(!x.fitPx || x.fitPx <= cuts[x.key]));
+        });
+        assert.ok(used <= 1000 + 0.5, `page ${pi + 1} uses ${used}`);
+    });
+    assert.equal(order(pages).length, 40);
+});

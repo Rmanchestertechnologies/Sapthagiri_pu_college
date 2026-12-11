@@ -961,11 +961,13 @@ function buildQueryFilters(filters) {
                 // Match by q_type OR by text pattern (Assertion...Reason)
                 qTypeClauses.push(`(q.q_type ILIKE '%assertion%' OR (q.assertion IS NOT NULL AND q.assertion != '') OR (q.question ILIKE '%Assertion%' AND q.question ILIKE '%Reason%'))`);
             } else if (t.includes('match')) {
-                // Match by q_type OR by Column I / match text patterns
-                qTypeClauses.push(`(q.q_type ILIKE '%match%' OR q.question ILIKE '%Column I%' OR q.question ILIKE '%Match the following%' OR q.question ILIKE '%Match the Following%' OR (q.column_a IS NOT NULL AND q.column_a != '{}'))`);
+                // Match by q_type OR by Column I / match text patterns. "Column I" / "List-I" as whole words only: a plain
+                // "air column is" or "mercury column in" is not a match question.
+                qTypeClauses.push(`(q.q_type ILIKE '%match%' OR q.question ~ '(Column|List)[[:space:]]*[-:]?[[:space:]]*I[[:>:]]' OR q.question ILIKE '%Match the following%' OR q.question ILIKE '%Match the Following%' OR (q.column_a IS NOT NULL AND q.column_a != '{}'))`);
             } else if (t.includes('statement')) {
-                // Match by q_type OR by Statement I / Statement II patterns
-                qTypeClauses.push(`(q.q_type ILIKE '%statement%' OR q.question ILIKE '%Statement I%' OR q.question ILIKE '%Statement 1%' OR q.question ILIKE '%Statement-1%')`);
+                // Match by q_type OR by Statement I / Statement II patterns ("Statement I" / "Statement-1" as whole words, so
+                // "which statement is correct" is not counted)
+                qTypeClauses.push(`(q.q_type ILIKE '%statement%' OR q.question ~* 'Statement[[:space:]]*[-–—]?[[:space:]]*(I|1)[[:>:]]')`);
             } else if (t.includes('diagram') || t.includes('image')) {
                 qTypeClauses.push(`(
                     q.q_type ILIKE '%diagram%' OR q.q_type ILIKE '%image%'
@@ -975,7 +977,7 @@ function buildQueryFilters(filters) {
                 )`);
             } else if (t.includes('mcq')) {
                 // Standard MCQ: q_type is mcq_single OR mcq, but NOT assertion/match/statement/diagram patterns
-                qTypeClauses.push(`(q.q_type IN ('mcq_single', 'mcq', 'mcq_multiple') AND NOT (q.question ILIKE '%Assertion%' AND q.question ILIKE '%Reason%') AND NOT (q.question ILIKE '%Column I%') AND NOT (q.question ILIKE '%Statement I%') AND NOT (q.question ILIKE '%Statement 1%'))`);
+                qTypeClauses.push(`(q.q_type IN ('mcq_single', 'mcq', 'mcq_multiple') AND NOT (q.question ILIKE '%Assertion%' AND q.question ILIKE '%Reason%') AND NOT (q.question ~ '(Column|List)[[:space:]]*[-:]?[[:space:]]*I[[:>:]]') AND NOT (q.question ~* 'Statement[[:space:]]*[-–—]?[[:space:]]*(I|1)[[:>:]]'))`);
             }
         });
 
@@ -1631,36 +1633,25 @@ async function recordQuestionUsage(questionIds, paperId, teacherId, teacherName,
     if (validUuids.length === 0) return;
 
     try {
-        const client = await primaryPool.connect();
-        try {
-            await client.query('BEGIN');
-            const insertQuery = `
-                INSERT INTO public.question_usage (
-                    question_id, paper_id, teacher_id, teacher_name, exam_name, exam_date, used_at
-                )
-                SELECT $1::uuid, $2::text, $3::text, $4::text, $5::text, COALESCE($6::date, CURRENT_DATE), NOW()
-                -- saving the same paper again must not count its questions as used again
-                WHERE $2::text IS NULL OR NOT EXISTS (
-                    SELECT 1 FROM public.question_usage WHERE question_id = $1::uuid AND paper_id = $2::text
-                );
-            `;
-            for (const qId of validUuids) {
-                await client.query(insertQuery, [
-                    qId,
-                    paperId ? paperId.toString() : null,
-                    teacherId ? teacherId.toString() : null,
-                    teacherName || 'Faculty',
-                    examName || 'Assessment',
-                    examDate || null
-                ]);
-            }
-            await client.query('COMMIT');
-        } catch (txErr) {
-            await client.query('ROLLBACK');
-            throw txErr;
-        } finally {
-            client.release();
-        }
+        // One statement for the whole paper (a paper of 180 questions used to make 180 round trips to the database on every
+        // save). Saving the same paper again must not count its questions as used again.
+        await primaryPool.query(`
+            INSERT INTO public.question_usage (
+                question_id, paper_id, teacher_id, teacher_name, exam_name, exam_date, used_at
+            )
+            SELECT q.id, $2::text, $3::text, $4::text, $5::text, COALESCE($6::date, CURRENT_DATE), NOW()
+            FROM (SELECT DISTINCT unnest($1::uuid[]) AS id) q
+            WHERE $2::text IS NULL OR NOT EXISTS (
+                SELECT 1 FROM public.question_usage u WHERE u.question_id = q.id AND u.paper_id = $2::text
+            );
+        `, [
+            validUuids,
+            paperId ? paperId.toString() : null,
+            teacherId ? teacherId.toString() : null,
+            teacherName || 'Faculty',
+            examName || 'Assessment',
+            examDate || null
+        ]);
     } catch (err) {
         console.error('[PRIMARY DB] recordQuestionUsage error:', err.message);
     }

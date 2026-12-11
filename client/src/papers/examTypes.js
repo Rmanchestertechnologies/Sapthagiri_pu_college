@@ -88,3 +88,31 @@ export function optionLabel(kind, i) {
     const style = (EXAM_TYPES[kind] || EXAM_TYPES.ASSIGNMENT).optionStyle;
     return style === 'letter' ? `(${String.fromCharCode(65 + i)})` : `(${i + 1})`;
 }
+
+/** Question types a teacher can ask for by number when auto-filling (numericals are set on the details screen). */
+export const QUESTION_TYPES = [
+    { key: 'MCQ', label: 'Normal MCQ', short: 'MCQ' },
+    { key: 'STATEMENT_BASED', label: 'Statement based', short: 'Statements' },
+    { key: 'ASSERTION_REASON', label: 'Assertion & Reason', short: 'Assertion-Reason' },
+    { key: 'MATCH_FOLLOWING', label: 'Match the columns', short: 'Match' },
+    { key: 'DIAGRAM_BASED', label: 'Diagram / picture', short: 'Diagram' },
+];
+export const DIFFICULTY_LEVELS = [
+    { key: 'easy', label: 'Easy' },
+    { key: 'medium', label: 'Medium' },
+    { key: 'hard', label: 'Hard' },
+];
+/** The type a question counts as (same rule as the server: true/false and unknown types count as a normal MCQ). */
+export function typeKeyOf(q) {
+    const t = String((q && (q.type || q.q_type)) || '').toUpperCase();
+    if (t.includes('NUMERICAL') || t.includes('INTEGER')) return 'NUMERICAL';
+    return QUESTION_TYPES.some(x => x.key === t) ? t : 'MCQ';
+}
+export function levelKeyOf(q) {
+    const l = String((q && q.level) || '').toLowerCase();
+    return DIFFICULTY_LEVELS.some(x => x.key === l) ? l : 'medium';
+}
+export function typeLabel(key) {
+    if (key === 'NUMERICAL') return 'Numerical';
+    return (QUESTION_TYPES.find(x => x.key === key) || QUESTION_TYPES[0]).short;
+}

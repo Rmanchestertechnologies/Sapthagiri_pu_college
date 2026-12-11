@@ -51,6 +51,7 @@ export function toExam(paper) {
         percent: target > 0 ? Math.round((done / target) * 100) : 0,
         totalMarks: subjects.reduce((n, s) => n + (Number(s.count) || 0) * (Number(s.marks) || 0), 0),
         updatedAt: paper.updatedAt || paper.createdAt,
+        print: meta.print && typeof meta.print === 'object' ? meta.print : null, // layout chosen on the print screen
         raw: paper,
     };
 }
@@ -101,13 +102,48 @@ export async function listExams() {
     return (Array.isArray(res.data) ? res.data : []).map(toExam).filter(Boolean);
 }
 
+// Questions already loaded while the app is open (id -> question). Moving between a paper, its subjects and its print screen
+// then only loads the paper itself, not all its questions again.
+const questionCache = new Map();
+const CACHE_LIMIT = 6000;
+
+/** Keeps these questions for the next screens. */
+export function rememberQuestions(list) {
+    (list || []).forEach(q => { if (q && typeof q === 'object' && qid(q)) questionCache.set(qid(q), q); });
+    // oldest first out when the cache is very large
+    while (questionCache.size > CACHE_LIMIT) questionCache.delete(questionCache.keys().next().value);
+}
+
+// Loads run one after another, so two screens (or a double start) asking at once share one download.
+let queue = Promise.resolve();
+function fetchQuestions(ids) {
+    const run = queue.then(async () => {
+        const missing = [...new Set(ids)].filter(x => !questionCache.has(x));
+        for (let i = 0; i < missing.length; i += 500) {
+            const res = await api.post('/api/questions/by-ids', { ids: missing.slice(i, i + 500) });
+            rememberQuestions(res.data && res.data.questions);
+        }
+    });
+    queue = run.catch(() => {});
+    return run;
+}
+
 /** The exam with every question loaded: { exam, byId: Map(id -> question) }. */
 export async function loadExam(id) {
-    const res = await api.get(`/api/papers/${id}`);
-    const exam = toExam(res.data);
+    let res = await api.get(`/api/papers/${id}`, { params: { light: 'true' } });
+    let exam = toExam(res.data);
     if (!exam) throw new Error('This paper was made with the old paper wizard and cannot be opened here.');
+    const ids = exam.subjects.flatMap(s => s.ids);
+    try {
+        await fetchQuestions(ids);
+    } catch {
+        // the quick way failed: load the paper with all its questions in one go
+        res = await api.get(`/api/papers/${id}`);
+        exam = toExam(res.data) || exam;
+        rememberQuestions(Array.isArray(res.data.questions) ? res.data.questions : []);
+    }
     const byId = new Map();
-    (Array.isArray(res.data.questions) ? res.data.questions : []).forEach(q => { if (q && typeof q === 'object') byId.set(qid(q), q); });
+    ids.forEach(x => { const q = questionCache.get(x); if (q) byId.set(x, q); });
     // a question deleted from the bank since it was chosen simply drops out (it can no longer be printed)
     exam.subjects = exam.subjects.map(s => ({ ...s, ids: s.ids.filter(x => byId.has(x)) }));
     return { exam, byId };
@@ -131,6 +167,16 @@ export async function saveSubject(examId, subjectName, ids) {
     exam.subjects = exam.subjects.map(s => (s.name === subjectName ? { ...s, ids } : s));
     await api.put(`/api/papers/${examId}`, { ...toPaperFields(exam), silent: true });
     return exam;
+}
+
+/** Saves the print layout (columns, options per line, fonts, watermark, ...) with the paper. Reads the paper first. */
+export async function savePrintSettings(examId, print) {
+    const res = await api.get(`/api/papers/${examId}`, { params: { light: 'true' } });
+    const exam = toExam(res.data);
+    if (!exam) throw new Error('Paper not found.');
+    const fields = toPaperFields(exam);
+    fields.metadata = { ...fields.metadata, print };
+    await api.put(`/api/papers/${examId}`, { ...fields, silent: true });
 }
 
 export async function deleteExam(id) {

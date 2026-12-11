@@ -80,6 +80,33 @@ async function populatePaperQuestions(paper) {
     return pObj;
 }
 
+// Many papers at once (the admin list and the older-papers list): every question id of every paper is fetched in ONE batch
+// instead of a batch per paper, then each paper gets its own questions back in its own order.
+async function populateManyPapers(papers) {
+    const objs = papers.map(p => (p && p.toObject ? p.toObject() : { ...p }));
+    const needs = (o) => Array.isArray(o.questions) && o.questions.length > 0 && typeof o.questions[0] === 'string';
+    const allIds = [...new Set(objs.filter(needs).flatMap(o => o.questions.filter(q => typeof q === 'string')))];
+    let byId = new Map();
+    if (allIds.length) {
+        try {
+            const fetched = await supabaseQuestions.getQuestionsByIds(allIds);
+            byId = new Map((fetched || []).map(q => [String(q._id || q.id), q]));
+        } catch (e) {
+            console.error('Error populating papers:', e.message);
+        }
+    }
+    return objs.map(o => {
+        if (needs(o)) {
+            const ordered = o.questions.map(id => byId.get(String(id))).filter(Boolean);
+            if (ordered.length) o.questions = ordered;
+            else if (Array.isArray(o.questionObjects) && o.questionObjects.length) o.questions = o.questionObjects;
+        } else if ((!Array.isArray(o.questions) || o.questions.length === 0) && Array.isArray(o.questionObjects) && o.questionObjects.length) {
+            o.questions = o.questionObjects;
+        }
+        return o;
+    });
+}
+
 // Load a paper and check that the caller may use it. Sends the 404/403 itself and returns null on refusal.
 // (A teacher asking for somebody else's paper gets 404, so paper ids cannot be probed.)
 async function loadPaperFor(req, res, { forDelete = false } = {}) {
@@ -242,8 +269,7 @@ router.post('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
 router.get('/admin/all', [auth, checkRole(['admin'])], async (req, res) => {
     try {
         const papers = await storage.getPapers();
-        const populated = await Promise.all(papers.map(populatePaperQuestions));
-        res.json(populated);
+        res.json(await populateManyPapers(papers));
     } catch (err) {
         console.error(err.message);
         res.status(500).json({ msg: 'Server Error. Please try again; if it keeps happening, tell the administrator.' });
@@ -278,8 +304,7 @@ router.get('/', [auth, checkRole(['teacher', 'admin'])], async (req, res) => {
         const papers = await storage.getPapers(teacherId);
         // ?light=true: the list screens only need titles, counts and progress, not every question of every paper
         if (req.query.light === 'true') return res.json(papers.map(p => ({ ...p, questionObjects: undefined })));
-        const populated = await Promise.all(papers.map(populatePaperQuestions));
-        res.json(populated);
+        res.json(await populateManyPapers(papers));
     } catch (err) {
         console.error(err.message);
         res.status(500).json({ msg: 'Server Error. Please try again; if it keeps happening, tell the administrator.' });
@@ -346,6 +371,8 @@ router.put('/:id', [auth, checkRole(['teacher', 'admin'])], async (req, res) => 
         // Record question usage & notify admin (the simple paper flow saves often and sends silent: true)
         await handlePaperFinalization(updated, req.user, null, { notify: !req.body.silent });
 
+        // the simple flow does not use the reply: skip loading every question again (it made each save slow)
+        if (req.body.silent) return res.json(updated);
         const populated = await populatePaperQuestions(updated);
         res.json(populated);
     } catch (err) {
