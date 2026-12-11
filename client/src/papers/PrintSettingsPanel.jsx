@@ -49,7 +49,7 @@ function Step({ label, value, onChange, min, max, step = 1, suffix = '' }) {
     );
 }
 
-export default function PrintSettingsPanel({ s, set, onReset, subjectsCount, incomplete, saveState }) {
+export default function PrintSettingsPanel({ s, set, onReset, subjectsCount, incomplete, saveState, setsUnavailable }) {
     const up = (k) => (v) => set({ ...s, [k]: v });
     const isKey = s.view === 'key';
     return (
@@ -68,6 +68,18 @@ export default function PrintSettingsPanel({ s, set, onReset, subjectsCount, inc
                         </button>
                     ))}
                 </div>
+            </Group>
+
+            <Group title="4 sets (P, Q, R, S)">
+                <Choice value={s.paperSet} onChange={up('paperSet')} options={['P', 'Q', 'R', 'S'].map(x => [x, `Set ${x}`])} />
+                {setsUnavailable ? (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-800">{setsUnavailable}</p>
+                ) : (
+                    <p className="text-xs text-slate-500">
+                        P is the paper in its saved order. Q, R and S shuffle the questions within each subject (R and S also the options).
+                        The paper, “Paper + answers” and the answer key of a set always match, and OMR grades each sheet with the key of the set bubbled on it.
+                    </p>
+                )}
             </Group>
 
             {!isKey && (

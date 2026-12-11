@@ -15,11 +15,13 @@ export const GAPS = { none: [0.4, 0.6], small: [1, 1.3], normal: [1.6, 2.2], lar
 export const FIGURE_SIZES = { small: [26, 32], medium: [34, 42], large: [44, 56] };
 export const LABEL_STYLES = { number: ['1', '2', '3', '4', '5', '6'], letter: ['A', 'B', 'C', 'D', 'E', 'F'], small: ['a', 'b', 'c', 'd', 'e', 'f'] };
 export const VIEWS = ['paper', 'answers', 'key', 'solutions'];
+export const PAPER_SETS = ['P', 'Q', 'R', 'S'];
 
 /** Starting settings for a paper of this kind (JEE options are lettered, the others numbered, as on their OMR sheets). */
 export function defaultPrintSettings(kind) {
     return {
         view: 'paper',
+        paperSet: 'P', // P is the master order; Q / R / S are the shuffled sets OMR grades by the series bubbled on the sheet
         columns: 2,
         optionsPerLine: 'auto',
         labels: kind === 'JEE' ? 'letter' : 'number',
@@ -52,6 +54,7 @@ export function normalizePrintSettings(raw, kind) {
     const s = raw && typeof raw === 'object' ? raw : {};
     return {
         view: pick(s.view, VIEWS, d.view),
+        paperSet: pick(String(s.paperSet || '').toUpperCase(), PAPER_SETS, d.paperSet),
         columns: Number(s.columns) === 1 ? 1 : 2,
         optionsPerLine: pick(String(s.optionsPerLine), ['auto', '4', '2', '1'], d.optionsPerLine),
         labels: pick(s.labels, Object.keys(LABEL_STYLES), d.labels),
@@ -92,12 +95,12 @@ export function figureHeightMm(settings) {
 }
 
 // Settings that belong to the paper's content rather than its look: not carried over to the next paper.
-const PER_PAPER = ['view', 'startNo'];
+const PER_PAPER = ['view', 'paperSet', 'startNo'];
 
 /** Settings for a new paper: the look last used on this computer, with this paper's own defaults for the rest. */
 export function startingSettings(kind, saved, lastUsed) {
-    // the print screen always opens on the question paper (answer key / solutions are one click away)
-    if (saved) return { ...normalizePrintSettings(saved, kind), view: 'paper' };
+    // the print screen always opens on the master question paper (answer key / solutions / other sets are one click away)
+    if (saved) return { ...normalizePrintSettings(saved, kind), view: 'paper', paperSet: 'P' };
     if (!lastUsed) return defaultPrintSettings(kind);
     const look = { ...lastUsed };
     PER_PAPER.forEach(k => delete look[k]);

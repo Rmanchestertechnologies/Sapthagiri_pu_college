@@ -12,6 +12,7 @@ import { EXAM_TYPES } from './examTypes';
 import { TopBar, Btn, Loading, ErrorBox, fmtDate } from './ui';
 import PagedLayout, { PAGE } from './PagedLayout';
 import PrintSettingsPanel from './PrintSettingsPanel';
+import { buildPaperSet, setsUnavailableReason, printedCorrectIndices } from './paperSets';
 import {
     FONTS, LINE_HEIGHTS, GAPS, defaultPrintSettings, normalizePrintSettings, startingSettings, optionMark, figureBeside, figureHeightMm,
 } from './printSettings';
@@ -150,7 +151,7 @@ function answerOf(q, labels) {
     const m = buildQuestionPreview(q);
     if (!m) return '—';
     if (m.options.length === 0) return m.answerText || '—';
-    const idx = m.options.map((o, i) => (o.correct ? i : -1)).filter(i => i >= 0);
+    const idx = printedCorrectIndices(q); // the same positions the set's OMR key checks (tests/paperSets.test.mjs)
     return idx.length ? idx.map(i => optionMark(labels, i).replace(/[()]/g, '')).join(', ') : (m.answerText || '—');
 }
 
@@ -262,25 +263,37 @@ export default function PrintPaper() {
         }).filter(s => s.items.length > 0);
     }, [data, startNo]);
 
+    // the set being printed: P is the master order above; Q / R / S come from the same input OMR grades with (paperSets.js)
+    const paperSet = useMemo(() => {
+        if (!data) return null;
+        const unavailable = data.exam.kind === 'ASSIGNMENT'
+            ? 'Assignments have no OMR sheet, so they print in one order.'
+            : setsUnavailableReason(data.exam.raw, sections, data.byId);
+        const r = buildPaperSet(data.exam.raw, sections, data.byId, unavailable ? 'P' : (ps?.paperSet || 'P'));
+        return { name: r.ok && !unavailable ? (ps?.paperSet || 'P') : 'P', sections: r.sections, unavailable: r.ok ? unavailable : r.reason };
+    }, [data, sections, ps?.paperSet]);
+    const setName = paperSet?.name || 'P';
+    const printSections = paperSet?.sections || sections;
+
     const view = ps?.view || 'paper';
     const newPagePerSubject = Boolean(ps?.subjectNewPage);
     // the paper as a list of blocks for the page layout: a heading per subject, then its questions
     const blocks = useMemo(() => {
         const out = [];
-        sections.forEach((s, si) => {
-            out.push({ key: `h-${s.name}-${view}`, kind: 'head', section: s, pageBreak: newPagePerSubject && si > 0 });
+        printSections.forEach((s, si) => {
+            out.push({ key: `h-${s.name}-${view}-${setName}`, kind: 'head', section: s, pageBreak: newPagePerSubject && si > 0 });
             s.items.forEach(({ q, number }) => {
                 if (s.numStart === number) out.push({ key: `n-${s.name}-${view}`, kind: 'item', note: `Numerical questions (${number}–${s.items[s.items.length - 1].number}): write the answer as a number`, keepWithNext: true });
-                out.push({ key: `${qid(q)}-${view}`, kind: 'item', q, number, marks: s.marks });
+                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks });
             });
         });
         return out;
-    }, [sections, view, newPagePerSubject]);
+    }, [printSections, view, newPagePerSubject, setName]);
 
     useEffect(() => {
-        if (data) document.title = `${data.exam.name}${view === 'key' ? ' - Answer key' : view === 'solutions' ? ' - Solutions' : view === 'answers' ? ' - With answers' : ''}`;
+        if (data) document.title = `${data.exam.name}${paperSet && !paperSet.unavailable ? ` - Set ${setName}` : ''}${view === 'key' ? ' - Answer key' : view === 'solutions' ? ' - Solutions' : view === 'answers' ? ' - With answers' : ''}`;
         return () => { document.title = 'Sapthagiri PU College'; };
-    }, [data, view]);
+    }, [data, view, setName, paperSet?.unavailable]);
 
     if (err) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><ErrorBox text={err} /></div>;
     if (!data || !ps) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><Loading text="Preparing the paper…" /></div>;
@@ -296,7 +309,9 @@ export default function PrintPaper() {
     const colWidthMm = twoCol ? (PAGE.widthMm - PAGE.gapMm) / 2 - 0.3 : PAGE.widthMm;
     const fontCss = (FONTS.find(f => f.key === ps.font) || FONTS[0]).css;
     const lineHeight = LINE_HEIGHTS[ps.lineHeight] || LINE_HEIGHTS.normal;
-    const titleSuffix = view === 'key' ? ' — ANSWER KEY' : view === 'solutions' ? ' — SOLUTIONS' : view === 'answers' ? ' — WITH ANSWERS' : '';
+    // the set is printed on every set paper (students bubble it on the OMR sheet); not on assignments, which have no OMR sheet
+    const showSet = !paperSet.unavailable;
+    const titleSuffix = (showSet ? ` — SET ${setName}` : '') + (view === 'key' ? ' — ANSWER KEY' : view === 'solutions' ? ' — SOLUTIONS' : view === 'answers' ? ' — WITH ANSWERS' : '');
 
     const renderBlock = (b, extra) => {
         if (b.kind === 'head') {
@@ -324,6 +339,7 @@ export default function PrintPaper() {
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2mm', fontSize: '0.95em', fontWeight: 600 }}>
                 <span>Date: {fmtDate(exam.examDate) || '__________'}</span>
                 <span>{t.label}{exam.classLevel !== 'Both' ? ` · ${exam.classLevel === '11' ? 'I PUC' : 'II PUC'}` : ''}</span>
+                {showSet && <span style={{ border: '0.4mm solid #000', padding: '0 2mm' }}>SET {setName}</span>}
                 <span>Time: {exam.duration} min</span>
                 <span>Max. Marks: {marks}</span>
             </div>
@@ -335,6 +351,7 @@ export default function PrintPaper() {
             <b>Instructions:</b>
             <ol style={{ margin: '0.5mm 0 0 5mm', padding: 0, listStyle: 'decimal' }}>
                 {exam.instructions.map((x, i) => <li key={i}>{x}</li>)}
+                {showSet && <li>This is <b>SET {setName}</b>. Bubble the series <b>{setName}</b> on your OMR sheet; a sheet with the wrong series is graded with the wrong key.</li>}
                 <li>This paper has {total} questions{sections.length > 1 ? ` in ${sections.length} subjects (${sections.map(s => `${s.name} ${s.items[0].number}-${s.items[s.items.length - 1].number}`).join(', ')})` : ''}.</li>
             </ol>
         </div>
@@ -355,9 +372,10 @@ export default function PrintPaper() {
             <div className="print-wrap mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start">
                 <aside className="no-print w-full shrink-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-80 lg:overflow-y-auto">
                     <PrintSettingsPanel
-                        s={ps}
+                        s={{ ...ps, paperSet: setName }}
                         set={(next) => setPs(normalizePrintSettings(next, exam.kind))}
-                        onReset={() => setPs({ ...defaultPrintSettings(exam.kind), view: ps.view })}
+                        onReset={() => setPs({ ...defaultPrintSettings(exam.kind), view: ps.view, paperSet: ps.paperSet })}
+                        setsUnavailable={paperSet.unavailable}
                         subjectsCount={sections.length}
                         incomplete={incomplete.length > 0 ? `Not complete yet: ${incomplete.map(s => `${s.name} ${s.ids.length}/${s.count}`).join(', ')}. The paper prints what is saved.` : ''}
                         saveState={saveState}
@@ -371,7 +389,7 @@ export default function PrintPaper() {
                             {watermark && <img src={LOGO} alt="" aria-hidden style={{ position: 'absolute', left: '50%', top: '148mm', transform: 'translate(-50%, -50%)', width: `${Math.round(110 * watermark.scale)}mm`, opacity: watermark.opacity, pointerEvents: 'none' }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
                             <div style={{ position: 'relative' }}>
                                 {header}
-                                {sections.map(s => (
+                                {printSections.map(s => (
                                     <div key={s.name}>
                                         <div className="sec-head">{s.name.toUpperCase()}</div>
                                         {Array.from({ length: Math.ceil(s.items.length / 10) }).map((_, row) => {
@@ -402,7 +420,7 @@ export default function PrintPaper() {
                             layoutKey={layoutKey}
                             autoFit={ps.autoFit}
                             watermark={watermark}
-                            footer={(n, totalPages) => `${exam.name} · Page ${n} of ${totalPages}`}
+                            footer={(n, totalPages) => `${exam.name}${showSet ? ` · Set ${setName}` : ''} · Page ${n} of ${totalPages}`}
                         />
                     )}
                 </div>
