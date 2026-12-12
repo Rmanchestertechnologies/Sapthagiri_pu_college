@@ -269,6 +269,15 @@ router.post('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
 router.get('/admin/all', [auth, checkRole(['admin'])], async (req, res) => {
     try {
         const papers = await storage.getPapers();
+        // ?light=true: the admin home needs titles and question counts, not every question of every paper. Older papers that
+        // keep their questions only in questionObjects still report them (as ids), so their counts stay right.
+        if (req.query.light === 'true') {
+            return res.json(papers.map(p => {
+                const ids = Array.isArray(p.questions) && p.questions.length ? p.questions
+                    : (Array.isArray(p.questionObjects) ? p.questionObjects.map(q => (q && typeof q === 'object' ? String(q._id || q.id || '') : String(q))) : []);
+                return { ...p, questions: ids, questionObjects: undefined };
+            }));
+        }
         res.json(await populateManyPapers(papers));
     } catch (err) {
         console.error(err.message);

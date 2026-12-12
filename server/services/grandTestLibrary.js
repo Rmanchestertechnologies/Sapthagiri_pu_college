@@ -117,47 +117,82 @@ function buildLibrary(rows) {
 }
 
 // ── reading the bank ────────────────────────────────────────────────────────────────────────────────────────────────
+// The list needs only a few small columns (the full rows carry pictures inside the question text: ~3 MB for three papers),
+// so the list is read light, and a paper's full rows are read only when that paper is opened.
 const CACHE_MS = 10 * 60 * 1000;
-let cache = null; // { at, rows }
+const LIST_COLUMNS = 'id,source,subject,q_type,exams,marks,neg_marks,year,created_at';
+let listCache = null;           // { at, rows }
+const paperCache = new Map();   // source -> { at, rows }
 
-async function fetchRows(client) {
-    const all = [];
-    const PAGE = 1000;
-    for (let from = 0; from < 50000; from += PAGE) {
-        // no ORDER BY: the table's own order is the order the questions were entered
-        const { data, error } = await client.from('questions').select('*').not('source', 'is', null).range(from, from + PAGE - 1);
-        if (error) throw new Error(error.message);
-        all.push(...(data || []));
-        if (!data || data.length < PAGE) break;
-    }
-    return all;
-}
-
-async function getRows({ fresh = false } = {}) {
+function client() {
     const { qbpControlSupabase } = require('../config/subjectDatabases');
     if (!qbpControlSupabase) {
         const err = new Error('The grand test question bank is not connected (DB_QBP_CONTROL_KEY is not set on the server).');
         err.code = 'QBP_NOT_CONFIGURED';
         throw err;
     }
-    if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.rows;
-    const rows = await fetchRows(qbpControlSupabase);
-    cache = { at: Date.now(), rows };
+    return qbpControlSupabase;
+}
+
+/** Reads every row of a query page by page (no ORDER BY: the table's own order is the order questions were entered). */
+async function readAll(build) {
+    const all = [];
+    const PAGE = 500;
+    for (let from = 0; from < 50000; from += PAGE) {
+        let res;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+                res = await build().range(from, from + PAGE - 1);
+                if (!res.error) break;
+            } catch (e) {
+                res = { error: e };
+            }
+            if (attempt === 1) await new Promise(r => setTimeout(r, 800));
+        }
+        if (res.error) {
+            const err = new Error(`Grand test question bank: ${res.error.message || res.error}`);
+            err.code = 'QBP_READ_FAILED';
+            throw err;
+        }
+        all.push(...(res.data || []));
+        if (!res.data || res.data.length < PAGE) break;
+    }
+    return all;
+}
+
+async function listRows({ fresh = false } = {}) {
+    const c = client();
+    if (!fresh && listCache && Date.now() - listCache.at < CACHE_MS) return listCache.rows;
+    const rows = await readAll(() => c.from('questions').select(LIST_COLUMNS).not('source', 'is', null));
+    listCache = { at: Date.now(), rows };
+    return rows;
+}
+
+async function paperRows(source, { fresh = false } = {}) {
+    const c = client();
+    const hit = paperCache.get(source);
+    if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.rows;
+    const rows = await readAll(() => c.from('questions').select('*').eq('source', source));
+    paperCache.set(source, { at: Date.now(), rows });
     return rows;
 }
 
 /** The list of grand test papers (no questions). */
 async function listPapers(opts) {
-    return buildLibrary(await getRows(opts)).map(({ source, ...p }) => ({ ...p, source }));
+    return buildLibrary(await listRows(opts));
 }
 
 /** One paper with all its questions (as the rest of the app shows questions), or null. */
 async function getPaper(id, opts) {
-    const rows = await getRows(opts);
-    const paper = buildLibrary(rows).find(p => p.id === String(id));
-    if (!paper) return null;
+    const summary = buildLibrary(await listRows(opts)).find(p => p.id === String(id));
+    if (!summary) return null;
+    const rows = await paperRows(summary.source, opts);
+    // the paper is built from its full rows (same grouping and order as the list), and keeps the list's number and name
+    const built = buildLibrary(rows)[0];
+    if (!built) return null;
+    const paper = { ...built, number: summary.number, name: summary.name, id: summary.id };
     const { mapSupabaseToQuestion } = require('./supabaseQuestions');
-    const byId = new Map(rows.filter(r => String(r.source || '').trim() === paper.source).map(r => [String(r.id), r]));
+    const byId = new Map(rows.map(r => [String(r.id), r]));
     const questions = paper.subjects.flatMap(s => s.ids).map(x => {
         const q = mapSupabaseToQuestion(byId.get(x));
         return q ? { ...q, subject: q.subject || '', source: 'Grand Test', grandTest: paper.name } : null;

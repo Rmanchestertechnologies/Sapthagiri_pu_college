@@ -44,8 +44,10 @@ router.get('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
 const grandTestLibrary = require('../services/grandTestLibrary');
 const libraryError = (res, err) => {
     if (err && err.code === 'QBP_NOT_CONFIGURED') return res.status(503).json({ msg: err.message });
-    console.error('[GRAND TEST LIBRARY]', err && err.message);
-    return res.status(500).json({ msg: 'Could not read the grand test papers right now. Please try again.' });
+    console.error('[GRAND TEST LIBRARY]', err && err.stack ? err.stack : err);
+    // staff see why (e.g. "Invalid API key", a timeout) so the cause can be fixed instead of guessed
+    const why = err && err.message ? ` (${String(err.message).slice(0, 200)})` : '';
+    return res.status(502).json({ msg: `Could not read the grand test papers right now. Please try again.${why}` });
 };
 
 // @route   GET /api/grand-tests/library

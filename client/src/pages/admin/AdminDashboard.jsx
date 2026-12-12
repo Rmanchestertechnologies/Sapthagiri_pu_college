@@ -295,7 +295,8 @@ const DashboardHome = ({ view = 'home' }) => {
                     console.warn('Exams load notice:', err.message);
                     return { data: [] };
                 }),
-                api.get('/api/papers/admin/all').catch(err => {
+                // light: titles and question counts only (every question of every paper made the home slow); "Stats" loads its paper
+                api.get('/api/papers/admin/all', { params: { light: 'true' } }).catch(err => {
                     console.warn('Papers load notice:', err.message);
                     return { data: [] };
                 })
@@ -946,11 +947,17 @@ const DashboardHome = ({ view = 'home' }) => {
                                             const accent = accentFor(p);
                                             const SubIcon = SUBJECT_ICONS[p.subject] || BookOpen;
                                             const examLabel = p.examType || p.exam_type || 'PAPER';
-                                            const openStats = (e) => {
+                                            const openStats = async (e) => {
                                                 e.stopPropagation();
+                                                // the list is light (question ids only): load this paper's questions for its analysis
+                                                let allQuestions = (p.questions || []).filter(q => q && typeof q === 'object');
+                                                if (allQuestions.length < (p.questions || []).length) {
+                                                    try { const full = await api.get(`/api/papers/${pId}`); allQuestions = Array.isArray(full.data?.questions) ? full.data.questions.filter(q => q && typeof q === 'object') : []; }
+                                                    catch { allQuestions = []; }
+                                                }
                                                 setSelectedAnalysisExam({
                                                     title: p.title || `${p.subject || 'Saved'} Question Paper`,
-                                                    allQuestions: p.questions || [],
+                                                    allQuestions,
                                                     examType: p.examType || p.exam_type || 'CET',
                                                 });
                                             };
