@@ -134,3 +134,42 @@ describe('question mapper: duplicate options', () => {
         expect(q.keyProblem).toBe('DUPLICATE_OPTIONS');
     });
 });
+
+describe('question mapper: assertion-reason only when the question really is one', () => {
+    const opts = { opt_a: 'one', opt_b: 'two', opt_c: 'three', opt_d: 'four', correct_option: 'A' };
+    test('a statement list with "w.r.t." is not an assertion-reason question (it used to become one)', () => {
+        const q = mapSupabaseToQuestion({ ...base, ...opts, q_type: 'mcq_single', question: 'Select the incorrect statement w.r.t. Cyclostomata.\na. They have 6-18 pairs of gill slits.\nb. Their larvae return to fresh water.' });
+        expect(q.type).not.toBe('ASSERTION_REASON');
+        expect(q.questionText).toMatch(/Cyclostomata/);
+    });
+    test('a numerical question with "A." and "R." in it stays numerical', () => {
+        const q = mapSupabaseToQuestion({ ...base, q_type: 'numerical', num_answer: '42', question: 'Gas A. is heated. R. is the gas constant. Find the work done (Nearest Integer).' });
+        expect(q.type).toBe('NUMERICAL');
+        expect(q.options).toEqual([]);
+    });
+    test('"Assertion ... Reason ..." in the text is still an assertion-reason question', () => {
+        const q = mapSupabaseToQuestion({ ...base, ...opts, q_type: 'mcq_single', question: 'Assertion (A): Ice floats on water.\nReason (R): Ice is less dense than water.' });
+        expect(q.type).toBe('ASSERTION_REASON');
+        expect(q.assertion).toMatch(/Ice floats/);
+        expect(q.reason).toMatch(/less dense/);
+    });
+    test('"(A): ... (R): ..." lines are still an assertion-reason question', () => {
+        const q = mapSupabaseToQuestion({ ...base, ...opts, q_type: 'mcq_single', question: '(A): Metals conduct electricity.\n(R): Metals have free electrons.' });
+        expect(q.type).toBe('ASSERTION_REASON');
+    });
+});
+
+describe('question mapper: duplicate options', () => {
+    test('options that differ only in capital letters of maths are different options', () => {
+        const q = mapSupabaseToQuestion({ ...base, q_type: 'mcq_single', question: 'The fringe shift is', opt_a: '$\\frac{d}{D}(\\mu-1)t$', opt_b: '$\\frac{d}{D(\\mu-1)t}$', opt_c: '$\\frac{D}{d}(\\mu-1)t$', opt_d: '$\\frac{dt}{(\\mu-1)D}$', correct_option: 'C' });
+        expect(q.keyProblem).toBeNull();
+    });
+    test('genetics notation X^H and X^h are different options', () => {
+        const q = mapSupabaseToQuestion({ ...base, q_type: 'mcq_single', question: 'Genotypes of the parents?', opt_a: '$X^HX^H$ and $X^HY$', opt_b: '$X^HX^H$ and $X^hY$', opt_c: '$X^HX^h$ and $X^HY$', opt_d: '$X^HX^h$ and $X^hY$', correct_option: 'C' });
+        expect(q.keyProblem).toBeNull();
+    });
+    test('the same words in different capitals are still a duplicate', () => {
+        const q = mapSupabaseToQuestion({ ...base, q_type: 'mcq_single', question: 'Pick one', opt_a: 'True', opt_b: 'true', opt_c: 'Both', opt_d: 'None', correct_option: 'A' });
+        expect(q.keyProblem).toBe('DUPLICATE_OPTIONS');
+    });
+});

@@ -1,18 +1,19 @@
 // The printed paper. Layout settings on the left, the A4 paper on the right exactly as it prints. "Print / Save as PDF" uses
 // the browser's own print, so what you see is what comes out. The settings (columns, options per line, labels, pictures,
 // font, spacing, marks, watermark, ...) are saved with the paper, and the look is remembered for the next paper.
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useLocation } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import MathRenderer from '../components/MathRenderer';
 import QuestionImage from '../components/QuestionImage';
 import { buildQuestionPreview } from '../components/question/previewModel';
 import { loadExam, errorText, questionKey, qid, isNumericalQ, savePrintSettings } from './paperApi';
-import { EXAM_TYPES } from './examTypes';
+import { EXAM_TYPES, realTags } from './examTypes';
 import { TopBar, Btn, Loading, ErrorBox, fmtDate } from './ui';
 import PagedLayout, { PAGE } from './PagedLayout';
 import PrintSettingsPanel from './PrintSettingsPanel';
 import { buildPaperSet, setsUnavailableReason, printedCorrectIndices } from './paperSets';
+import { splitSolution } from './solutionParts';
 import {
     FONTS, LINE_HEIGHTS, GAPS, defaultPrintSettings, normalizePrintSettings, startingSettings, optionMark, figureBeside, figureHeightMm,
 } from './printSettings';
@@ -64,11 +65,22 @@ function Figure({ src, number, heightMm, maxWidthMm, overridePx }) {
 }
 
 // memo: the pages are laid out again when a picture loads; questions whose props did not change are not drawn again
-const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution }) {
+const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags }) {
     const m = buildQuestionPreview(q);
-    if (!m) return null;
     const twoCol = ps.columns === 2;
-    const cols = optionColumns(m.options, twoCol, ps.optionsPerLine);
+    const planned = m ? optionColumns(m.options, twoCol, ps.optionsPerLine) : 1;
+    // The plan above guesses widths from the text; a formula can print wider. After drawing, an option that does not fit
+    // its cell moves the question to fewer options per line (4 -> 2 -> 1), so options never run into each other.
+    const optsRef = useRef(null);
+    const [fit, setFit] = useState({ planned, cols: planned });
+    const cols = fit.planned === planned ? Math.min(planned, fit.cols) : planned;
+    useLayoutEffect(() => {
+        const el = optsRef.current;
+        if (!el || cols <= 1) return;
+        const tooWide = [...el.querySelectorAll('.pq-opt')].some(o => o.scrollWidth > o.clientWidth + 1);
+        if (tooWide) setFit({ planned, cols: cols >= 4 ? 2 : 1 });
+    });
+    if (!m) return null;
     const correctIdx = m.options.findIndex(o => o.correct);
     const beside = figureBeside(ps) && Boolean(m.diagramUrl);
     const [padTop, padBottom] = GAPS[ps.gap] || GAPS.normal;
@@ -124,7 +136,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                         <>{main}{figure}</>
                     )}
                     {m.options.length > 0 && (
-                        <div className="pq-opts" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                        <div ref={optsRef} className="pq-opts" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
                                 <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''}`}>
                                     <span className="pq-ol">{optionMark(ps.labels, i)}</span>
@@ -140,12 +152,39 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                     {showSolution && m.solution && (
                         <div className="pq-sol"><b>Solution: </b><span className="whitespace-pre-line"><T v={m.solution} /></span></div>
                     )}
+                    {showTags && <Tags q={q} />}
                 </div>
                 {ps.showMarks && marks ? <span className="pq-marks">[{marks}]</span> : null}
             </div>
         </div>
     );
 });
+
+/** One piece of a question's solution (in the Solutions view); the last piece carries the chapter and concept. */
+// showContd: on a page only when the piece starts a column; in the measuring copy always (so it is never taller on the page)
+const SolutionPart = memo(function SolutionPart({ q, number, text, first, last, showContd }) {
+    return (
+        <div className={`pq-solpart${first ? ' first' : ''}${last ? ' last' : ''}`}>
+            <div className="pq-row">
+                <span className="pq-no" aria-hidden style={{ visibility: 'hidden' }}>{number}.</span>
+                <div className="pq-body">
+                    <div className="pq-sol">
+                        {first ? <b>Solution: </b> : showContd ? <span className="pq-contd">(Solution of Q{number} continued) </span> : null}
+                        <span className="whitespace-pre-line"><T v={text} /></span>
+                    </div>
+                    {last && <Tags q={q} />}
+                </div>
+            </div>
+        </div>
+    );
+});
+
+/** Chapter and concept under a solution (nothing when the bank only has placeholders such as "Full Syllabus"). */
+function Tags({ q }) {
+    const { chapter, concept } = realTags(q);
+    if (!chapter && !concept) return null;
+    return <div className="pq-tag">{chapter ? <>Chapter: {chapter}</> : null}{concept ? <>{chapter ? ' · ' : ''}Concept: {concept}</> : null}</div>;
+}
 
 function answerOf(q, labels) {
     const m = buildQuestionPreview(q);
@@ -183,6 +222,11 @@ const PRINT_CSS = `
 .pq-correct .pq-ol, .pq-correct .pq-ot { font-weight: 700; text-decoration: underline; }
 .pq-num { margin-top: 1mm; }
 .pq-blank { display: inline-block; width: 30mm; border-bottom: 0.3mm solid #000; }
+.pq-solpart .pq-sol { margin-top: 0; border-radius: 0; }
+.pq-solpart.first .pq-sol { margin-top: -0.6mm; }
+.pq-solpart.last { padding-bottom: 2mm; }
+.pq-contd { font-size: 0.85em; font-style: italic; color: #555; }
+.pq-tag { margin-top: 0.8mm; font-size: 0.82em; color: #333; font-style: italic; }
 .pq-sol { margin-top: 1.2mm; padding: 1.2mm 2mm; border-left: 0.6mm solid #999; background: #fafafa; font-size: 0.93em; }
 .sec-head { text-align: center; font-weight: 700; letter-spacing: 0.08em; border-top: 0.4mm solid #000; border-bottom: 0.4mm solid #000; padding: 1.2mm 0; margin: 3mm 0 2mm; break-after: avoid; }
 .sec-sub { text-align: center; font-size: 0.9em; margin: -1mm 0 2mm; }
@@ -206,8 +250,14 @@ function readLastLook() {
     try { return JSON.parse(localStorage.getItem(LAST_LOOK_KEY) || 'null'); } catch { return null; }
 }
 
-export default function PrintPaper() {
+/**
+ * source (optional) - papers that are not rows of the papers table (grand tests):
+ *   { load(id) -> Promise<{ exam, byId }>, save(id, settings) -> Promise, back(id) -> path, backLabel, noSets: 'reason' }
+ */
+export default function PrintPaper({ source = null }) {
     const { id } = useParams();
+    // ?view=key / solutions / answers opens the screen on that view (the grand test list links straight to them)
+    const askedView = new URLSearchParams(useLocation().search).get('view');
     const [data, setData] = useState(null);
     const [err, setErr] = useState('');
     const [ps, setPs] = useState(null); // print settings
@@ -216,13 +266,14 @@ export default function PrintPaper() {
     const firstSettings = useRef(null);
 
     useEffect(() => {
-        loadExam(id).then(d => {
+        (source ? source.load(id) : loadExam(id)).then(d => {
             setData(d);
-            const start = startingSettings(d.exam.kind, d.exam.print, readLastLook());
+            const start0 = startingSettings(d.exam.kind, d.exam.print, readLastLook());
+            const start = ['answers', 'key', 'solutions'].includes(askedView) ? { ...start0, view: askedView } : start0;
             firstSettings.current = JSON.stringify(start);
             setPs(start);
         }).catch(e => setErr(errorText(e, 'Could not open the paper.')));
-    }, [id]);
+    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- source is fixed for a route
 
     // every change is saved with the paper (a moment after the last click) and remembered as the look for the next paper
     useEffect(() => {
@@ -233,12 +284,12 @@ export default function PrintPaper() {
         setSaveState('Saving…');
         clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(() => {
-            savePrintSettings(id, ps)
+            (source ? source.save(id, ps) : savePrintSettings(id, ps))
                 .then(() => { firstSettings.current = json; setSaveState('Saved'); })
                 .catch(() => setSaveState('Not saved (works for this print)'));
         }, 1200);
         return () => clearTimeout(saveTimer.current);
-    }, [ps, data, id]);
+    }, [ps, data, id]); // eslint-disable-line react-hooks/exhaustive-deps -- source is fixed for a route
 
     const startNo = ps?.startNo || 1;
 
@@ -266,12 +317,12 @@ export default function PrintPaper() {
     // the set being printed: P is the master order above; Q / R / S come from the same input OMR grades with (paperSets.js)
     const paperSet = useMemo(() => {
         if (!data) return null;
-        const unavailable = data.exam.kind === 'ASSIGNMENT'
+        const unavailable = source?.noSets ? source.noSets : data.exam.kind === 'ASSIGNMENT'
             ? 'Assignments have no OMR sheet, so they print in one order.'
             : setsUnavailableReason(data.exam.raw, sections, data.byId);
         const r = buildPaperSet(data.exam.raw, sections, data.byId, unavailable ? 'P' : (ps?.paperSet || 'P'));
         return { name: r.ok && !unavailable ? (ps?.paperSet || 'P') : 'P', sections: r.sections, unavailable: r.ok ? unavailable : r.reason };
-    }, [data, sections, ps?.paperSet]);
+    }, [data, sections, ps?.paperSet]); // eslint-disable-line react-hooks/exhaustive-deps -- source is fixed for a route
     const setName = paperSet?.name || 'P';
     const printSections = paperSet?.sections || sections;
 
@@ -284,7 +335,11 @@ export default function PrintPaper() {
             out.push({ key: `h-${s.name}-${view}-${setName}`, kind: 'head', section: s, pageBreak: newPagePerSubject && si > 0 });
             s.items.forEach(({ q, number }) => {
                 if (s.numStart === number) out.push({ key: `n-${s.name}-${view}`, kind: 'item', note: `Numerical questions (${number}–${s.items[s.items.length - 1].number}): write the answer as a number`, keepWithNext: true });
-                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks });
+                // Solutions: the question, then its solution in pieces that can run on into the next column / page (a long
+                // worked solution no longer has to fit on one page). The first piece stays with its question.
+                const parts = view === 'solutions' ? splitSolution(buildQuestionPreview(q)?.solution || '') : [];
+                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0 });
+                parts.forEach((text, pi) => out.push({ key: `${qid(q)}-sol${pi}-${setName}`, kind: 'item', solutionOf: q, number, text, first: pi === 0, last: pi === parts.length - 1 }));
             });
         });
         return out;
@@ -295,8 +350,9 @@ export default function PrintPaper() {
         return () => { document.title = 'Sapthagiri PU College'; };
     }, [data, view, setName, paperSet?.unavailable]);
 
-    if (err) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><ErrorBox text={err} /></div>;
-    if (!data || !ps) return <div className="min-h-screen bg-slate-50"><TopBar back={`/papers/${id}`} title="Print" /><Loading text="Preparing the paper…" /></div>;
+    const backPath = source ? source.back(id) : `/papers/${id}`;
+    if (err) return <div className="min-h-screen bg-slate-50"><TopBar back={backPath} title="Print" /><ErrorBox text={err} /></div>;
+    if (!data || !ps) return <div className="min-h-screen bg-slate-50"><TopBar back={backPath} title="Print" /><Loading text="Preparing the paper…" /></div>;
 
     const { exam } = data;
     const t = EXAM_TYPES[exam.kind] || EXAM_TYPES.ASSIGNMENT;
@@ -324,7 +380,8 @@ export default function PrintPaper() {
             );
         }
         if (b.note) return <div className="sec-sub" style={{ fontWeight: 700, margin: '1mm 0' }}>{b.note}</div>;
-        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution} />;
+        if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} showContd={!extra || extra.colStart} />;
+        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} />;
     };
 
     const header = (
@@ -334,6 +391,7 @@ export default function PrintPaper() {
                 <div>
                     <div style={{ fontSize: '1.45em', fontWeight: 700, letterSpacing: '0.04em' }}>SAPTHAGIRI PU COLLEGE, DAVANAGERE</div>
                     <div style={{ fontSize: '1.12em', fontWeight: 700, marginTop: '0.5mm' }}>{exam.name}{titleSuffix}</div>
+                    {exam.reference && <div style={{ fontSize: '0.92em', marginTop: '0.3mm' }}>Reference: {exam.reference}</div>}
                 </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2mm', fontSize: '0.95em', fontWeight: 600 }}>
@@ -365,7 +423,7 @@ export default function PrintPaper() {
         <div className="min-h-screen bg-slate-100">
             <style>{PRINT_CSS}</style>
             <div className="no-print">
-                <TopBar back={`/papers/${id}`} backLabel="Paper" title={exam.name} subtitle={`${total} questions · ${marks} marks`}
+                <TopBar back={backPath} backLabel={source ? source.backLabel : 'Paper'} title={exam.name} subtitle={`${total} questions · ${marks} marks`}
                     right={<Btn kind="green" onClick={() => window.print()}><Printer className="h-4 w-4" />Print / Save as PDF</Btn>} />
             </div>
 
@@ -376,8 +434,9 @@ export default function PrintPaper() {
                         set={(next) => setPs(normalizePrintSettings(next, exam.kind))}
                         onReset={() => setPs({ ...defaultPrintSettings(exam.kind), view: ps.view, paperSet: ps.paperSet })}
                         setsUnavailable={paperSet.unavailable}
+                        hideSets={Boolean(source?.noSets)}
                         subjectsCount={sections.length}
-                        incomplete={incomplete.length > 0 ? `Not complete yet: ${incomplete.map(s => `${s.name} ${s.ids.length}/${s.count}`).join(', ')}. The paper prints what is saved.` : ''}
+                        incomplete={exam.notice || (incomplete.length > 0 ? `Not complete yet: ${incomplete.map(s => `${s.name} ${s.ids.length}/${s.count}`).join(', ')}. The paper prints what is saved.` : '')}
                         saveState={saveState}
                     />
                 </aside>

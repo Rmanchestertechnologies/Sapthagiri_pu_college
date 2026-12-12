@@ -116,3 +116,13 @@ export function typeLabel(key) {
     if (key === 'NUMERICAL') return 'Numerical';
     return (QUESTION_TYPES.find(x => x.key === key) || QUESTION_TYPES[0]).short;
 }
+
+// Placeholder chapter / concept values some banks store instead of a real one ("Full Syllabus", "PCB", ...).
+const PLACEHOLDER_TAGS = new Set(['', 'general', 'full syllabus', 'previous year questions', 'pyq', 'mixed', 'pcb', 'pcm', 'pcmb', 'na', 'n/a', '-']);
+/** The question's real chapter and concept, or '' for each that is only a placeholder. */
+export function realTags(q) {
+    const clean = (v) => { const s = String(v || '').trim(); return PLACEHOLDER_TAGS.has(s.toLowerCase()) ? '' : s; };
+    const chapter = clean(q && q.chapter);
+    const concept = clean(q && q.concept);
+    return { chapter, concept: concept && concept !== chapter ? concept : '' };
+}

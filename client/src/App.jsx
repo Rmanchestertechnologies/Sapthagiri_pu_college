@@ -17,6 +17,8 @@ const EditPaperDetails = lazy(() => import('./papers/CreatePaper').then(m => ({ 
 const ExamOverview = lazy(() => import('./papers/ExamOverview'));
 const SubjectEditor = lazy(() => import('./papers/SubjectEditor'));
 const PrintPaper = lazy(() => import('./papers/PrintPaper'));
+const GrandTestPrint = lazy(() => import('./papers/GrandTests').then(m => ({ default: m.GrandTestPrint })));
+const GrandTestAnalysis = lazy(() => import('./papers/GrandTests').then(m => ({ default: m.GrandTestAnalysis })));
 const ExamInstructions = lazy(() => import('./pages/exam/ExamInstructions'));
 const ExamEngine = lazy(() => import('./pages/exam/ExamEngine'));
 const Scorecard = lazy(() => import('./pages/exam/Scorecard'));
@@ -111,6 +113,8 @@ function App() {
                         <Route path="/papers/:id/details" element={staff(<EditPaperDetails />)} />
                         <Route path="/papers/:id/subject/:subject" element={staff(<SubjectEditor />)} />
                         <Route path="/papers/:id/print" element={staff(<PrintPaper />)} />
+                        <Route path="/grand-tests/:id/print" element={staff(<GrandTestPrint />)} />
+                        <Route path="/grand-tests/:id/analysis" element={staff(<GrandTestAnalysis />)} />
 
                         {/* Student CBT Examination Routes */}
                         <Route path="/exam/:examId/instructions" element={<ExamInstructions />} />

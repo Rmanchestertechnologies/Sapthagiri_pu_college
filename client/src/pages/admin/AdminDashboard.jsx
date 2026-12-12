@@ -39,6 +39,7 @@ import AdminPaperPreview from './AdminPaperPreview';
 import ExamManagement from './ExamManagement';
 import AdminResults from './AdminResults';
 import GrandTestList from './GrandTestList';
+import { GrandTestHome } from '../../papers/GrandTests';
 import PreviousYearPapers from './PreviousYearPapers';
 import ExamBlueprints from './ExamBlueprints';
 import AdminQuestionBank from './AdminQuestionBank';
@@ -1261,7 +1262,8 @@ const AdminDashboard = () => (
             <Route path="create-teacher" element={<CreateTeacher />} />
             <Route path="subject/:subject" element={<SubjectDetails />} />
             <Route path="preview/:paperId" element={<AdminPaperPreview />} />
-            <Route path="grand-tests" element={<GrandTestList />} />
+            <Route path="grand-tests" element={<GrandTestHome />} />
+            <Route path="grand-tests/uploaded" element={<GrandTestList />} />
             <Route path="previous-year-papers" element={<PreviousYearPapers />} />
             <Route path="exam-blueprints" element={<ExamBlueprints />} />
         </Routes>

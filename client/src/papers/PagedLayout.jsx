@@ -85,12 +85,17 @@ export default function PagedLayout({
         return () => { ro?.disconnect(); root?.removeEventListener('load', again, true); root?.removeEventListener('error', again, true); clearTimeout(timer.current); };
     }, [measure, fontSizePt, lineHeight, fontFamily, layoutKey]); // layoutKey: anything else that changes heights
 
-    // picture height for a block that was fitted with a smaller picture
-    const extraFor = (b) => {
+    // what a block on a page needs to know (the measuring copy gets nothing):
+    //   colStart - it is the first block of its column (a continued solution then says whose solution it is)
+    //   figPx    - picture height for a block that was fitted with a smaller picture
+    const extraFor = (b, colStart) => {
+        const out = { colStart };
         const info = b.fitPx && pages?.pics[b.key];
-        if (!info) return undefined;
-        const figPx = info.side ? Math.max(info.main, info.figPx) - b.fitPx : info.figPx - b.fitPx;
-        return { figPx: Math.max(MIN_FIG_MM * MM * 0.9, figPx) };
+        if (info) {
+            const figPx = info.side ? Math.max(info.main, info.figPx) - b.fitPx : info.figPx - b.fitPx;
+            out.figPx = Math.max(MIN_FIG_MM * MM * 0.9, figPx);
+        }
+        return out;
     };
 
     return (
@@ -122,12 +127,12 @@ export default function PagedLayout({
                                             width: itemWidth, flexShrink: 0, boxSizing: 'content-box',
                                             ...(ci === 1 ? { marginLeft: `${PAGE.gapMm / 2}mm`, paddingLeft: `${PAGE.gapMm / 2}mm`, borderLeft: '0.3mm solid #888' } : {}),
                                         }}>
-                                            {col.map(b => {
+                                            {col.map((b, bIndex) => {
                                                 // a question taller than a whole page (a very long solution) is shrunk to fit instead of being cut off
                                                 const room = pageHeight - (bd.head ? (pages.heights[bd.head.key] || 0) : 0) - (pi === 0 ? pages.topHeight : 0);
                                                 const bh = (pages.heights[b.key] || 0) - (b.fitPx || 0);
                                                 const zoom = bh > room && room > 0 ? Math.max(0.5, (room - 8) / bh) : 1;
-                                                return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b))}</div>;
+                                                return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b, bIndex === 0))}</div>;
                                             })}
                                         </div>
                                     ))}

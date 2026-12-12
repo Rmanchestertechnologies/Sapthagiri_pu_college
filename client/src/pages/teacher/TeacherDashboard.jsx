@@ -12,6 +12,7 @@ import AddQuestion from './AddQuestion';
 import SavedPapers from './SavedPapers';
 import TemplateCart from './TemplateCart';
 import GrandTestList from '../admin/GrandTestList';
+import { GrandTestHome } from '../../papers/GrandTests';
 import PreviousYearPapers from '../admin/PreviousYearPapers';
 import TeacherOmr from './omr/TeacherOmr';
 
@@ -68,7 +69,8 @@ const TeacherDashboard = () => {
                 <Route path="/" element={<PaperHome />} />
                 <Route path="add-question" element={<AddQuestion />} />
                 <Route path="saved-papers" element={<SavedPapers />} />
-                <Route path="grand-tests" element={<GrandTestList />} />
+                <Route path="grand-tests" element={<GrandTestHome />} />
+                <Route path="grand-tests/uploaded" element={<GrandTestList />} />
                 <Route path="previous-year-papers" element={<PreviousYearPapers />} />
                 <Route path="assignments" element={<Navigate to="/papers/new/ASSIGNMENT" replace />} />
                 <Route path="omr/*" element={<TeacherOmr />} />

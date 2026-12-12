@@ -63,6 +63,7 @@ function checkRow(row, seenTexts = null) {
         if (opts.length < 2) issues.push('NO_OPTIONS');
         const seen = new Set();
         for (const o of opts) {
+            // a report for a person to check: "MV^2/r" and "mv^2/r" are shown as a likely typing slip
             const key = o.text.toLowerCase().replace(/\s+/g, ' ');
             if (seen.has(key)) { issues.push('DUPLICATE_OPTIONS'); break; }
             seen.add(key);

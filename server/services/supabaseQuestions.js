@@ -369,7 +369,12 @@ function mapSupabaseToQuestion(row, usageMap = null) {
     // Field-Specific Fallbacks: Assertion-Reason
     let assertion = row.assertion || '';
     let reason = row.reason || '';
-    if (!assertion || !reason) {
+    // Only text that really is an assertion-reason question is split into A and R: it says "Assertion", or it has
+    // "(A):" and "(R):" lines. Otherwise any "A." plus an "r." (as in "w.r.t.") turned a statement list, a pedigree
+    // question or a numerical question into an assertion-reason question with the wrong options.
+    const looksAR = /\bAssertion\b/i.test(cleanQuestion)
+        || (/(?:^|\n)\s*\(A\)\s*[:.\-]/.test(cleanQuestion) && /(?:^|\n)\s*\(R\)\s*[:.\-]/.test(cleanQuestion));
+    if ((!assertion || !reason) && looksAR) {
         const aMatch = cleanQuestion.match(/(?:Assertion\s*(?:\(A\))?|\(A\)|A)\s*[:.\-]\s*([\s\S]*?)(?=\n\s*(?:Reason\s*(?:\(R\))?|\(R\)|R)\s*[:.\-]|$)/i);
         const rMatch = cleanQuestion.match(/(?:Reason\s*(?:\(R\))?|\(R\)|R)\s*[:.\-]\s*([\s\S]*)$/i);
         if (!assertion && aMatch) assertion = aMatch[1].trim();
@@ -670,7 +675,8 @@ function mapSupabaseToQuestion(row, usageMap = null) {
     if (!keyProblem && !hasDiag && [cleanQuestion, ...options].some(t => /\[DIAGRAM REQUIRED\]/i.test(String(t)))) keyProblem = 'DIAGRAM_MISSING';
     // Two options that read exactly the same make the question unanswerable (a student cannot tell A from C).
     if (!keyProblem && options.length >= 2 && type !== 'TRUE_FALSE') {
-        const norm = o => String(o).replace(/\s+/g, '').toLowerCase();
+        // capitals matter in maths and genetics ("d/D" is not "D/d", "X^H" is not "X^h"); plain words ignore them
+        const norm = o => { const s = String(o).replace(/\s+/g, ''); return /[$\\^_]/.test(s) ? s : s.toLowerCase(); };
         if (new Set(options.map(norm)).size < options.length) keyProblem = 'DUPLICATE_OPTIONS';
     }
 

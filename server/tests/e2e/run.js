@@ -23,7 +23,8 @@ function questionDbUrls() {
     const envPath = path.join(SERVER, '.env');
     if (!fs.existsSync(envPath)) return out;
     for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-        const m = /^(DB_(?:MATH|CHEM|BIO|PHY)_(?:11|12)_URL)=(.*)$/.exec(line.trim());
+        // the eight subject banks, and the QBP control bank (grand tests, previous-year questions) when it is configured
+        const m = /^(DB_(?:MATH|CHEM|BIO|PHY)_(?:11|12)_URL|DB_QBP_CONTROL_(?:URL|KEY))=(.*)$/.exec(line.trim());
         if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '');
     }
     return out;
@@ -50,8 +51,9 @@ async function waitForHealth(timeoutMs) {
 
 (async () => {
     const dbUrls = questionDbUrls();
-    if (Object.keys(dbUrls).length < 8) {
-        console.error('server/.env must contain the eight DB_*_URL question database addresses (read-only use). Found ' + Object.keys(dbUrls).length + '.');
+    const subjectUrls = Object.keys(dbUrls).filter(k => /_URL$/.test(k) && !k.startsWith('DB_QBP')).length;
+    if (subjectUrls < 8) {
+        console.error('server/.env must contain the eight DB_*_URL question database addresses (read-only use). Found ' + subjectUrls + '.');
         process.exit(2);
     }
 

@@ -40,6 +40,63 @@ router.get('/', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
     }
 });
 
+// ── Grand test papers from the QBP control question bank (read-only) ──────────────────────────────────────────────
+const grandTestLibrary = require('../services/grandTestLibrary');
+const libraryError = (res, err) => {
+    if (err && err.code === 'QBP_NOT_CONFIGURED') return res.status(503).json({ msg: err.message });
+    console.error('[GRAND TEST LIBRARY]', err && err.message);
+    return res.status(500).json({ msg: 'Could not read the grand test papers right now. Please try again.' });
+};
+
+// @route   GET /api/grand-tests/library
+// @desc    Every grand test paper in the question bank: name, reference, exam, subjects, marks, duration (no questions)
+// @access  Admin / Teacher
+router.get('/library', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
+    try {
+        res.json({ papers: await grandTestLibrary.listPapers({ fresh: req.query.fresh === 'true' }) });
+    } catch (err) { libraryError(res, err); }
+});
+
+// @route   GET /api/grand-tests/library/:id
+// @desc    One grand test paper with all its questions, answers, solutions, chapters and concepts
+// @access  Admin / Teacher
+router.get('/library/:id', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
+    try {
+        const paper = await grandTestLibrary.getPaper(req.params.id);
+        if (!paper) return res.status(404).json({ msg: 'Grand test paper not found.' });
+        res.json(paper);
+    } catch (err) { libraryError(res, err); }
+});
+
+// @route   POST /api/grand-tests/library/:id/online-exam
+// @desc    Gives a grand test paper to students as an online practice exam (same questions, same order, same marks)
+// @access  Admin
+router.post('/library/:id/online-exam', [auth, checkRole(['admin'])], async (req, res) => {
+    try {
+        const paper = await grandTestLibrary.getPaper(req.params.id);
+        if (!paper) return res.status(404).json({ msg: 'Grand test paper not found.' });
+        const ids = paper.subjects.flatMap(s => s.ids);
+        if (!ids.length) return res.status(400).json({ msg: 'This grand test paper has no questions.' });
+        const marks = paper.subjects[0] ? paper.subjects[0].marks : 4;
+        const negative = paper.subjects[0] ? paper.subjects[0].negative : 1;
+        const exam = await storage.createExam({
+            title: `${paper.name} · ${paper.reference}`,
+            examType: paper.exam,
+            classes: ['11', '12'],
+            duration_minutes: Number(req.body && req.body.duration_minutes) || paper.duration,
+            start_time: null,
+            end_time: null,
+            instructions: `${paper.name} (${paper.reference}). ${ids.length} questions, ${paper.duration} minutes. +${marks} for a correct answer${negative ? `, −${negative} for a wrong answer` : ''}. Practice test.`,
+            questions: ids,
+            totalQuestions: ids.length,
+            status: 'live',
+            isOnlineVisible: true,
+            createdBy: req.user.id,
+        });
+        res.json({ msg: 'The grand test is now an online practice exam for students.', exam });
+    } catch (err) { libraryError(res, err); }
+});
+
 // @route   GET /api/grand-tests/:id
 // @desc    Get a single Grand Test paper details
 // @access  Admin
