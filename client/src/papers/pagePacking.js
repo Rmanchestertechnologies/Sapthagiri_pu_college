@@ -6,7 +6,7 @@
  * the room left is placed anyway with a smaller picture (it is returned as { ...block, fitPx }) instead of leaving the rest
  * of the column empty.
  */
-export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}) {
+export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, { minSplitPx = 90 } = {}) {
     const nCols = twoCol ? 2 : 1;
     const h = (b) => (heights[b.key] || 0) - (b.fitPx || 0);
     const pages = [];
@@ -38,9 +38,15 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}) 
     };
     const newPage = () => { pages.push(page); page = { bands: [], used: 0, fresh: true }; };
 
+    // A question marked `split` may continue in the next column: its question part (heights[key#head]) stays where there
+    // is room and its options (heights[key#tail]) start the next column, instead of the whole question moving on and
+    // leaving the rest of the column empty.
     let i = 0;
-    while (i < blocks.length) {
-        const b = blocks[i];
+    let pending = null; // the options part of a question that continues in the next column
+    const take = () => { if (pending) pending = null; else i += 1; };
+    const following = () => (pending ? blocks[i] : blocks[i + 1]);
+    while (pending || i < blocks.length) {
+        const b = pending || blocks[i];
         if (b.kind === 'head') {
             closeBand(false);
             const next = blocks[i + 1];
@@ -52,18 +58,26 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}) 
         if (!band) startBand(null);
         const avail = pageHeight - page.used;
         const bh = h(b);
-        const need = b.keepWithNext && blocks[i + 1] ? bh + h(blocks[i + 1]) : bh;
+        const need = b.keepWithNext && following() ? bh + h(following()) : bh;
         // a block taller than a whole page still goes on its own page instead of being pushed on forever
         const freshPage = page.fresh && page.bands.length === 1 && band.colH.every(x => x === 0);
         const room = avail - band.colH[band.col];
         const cut = Math.max(0, cuts[b.key] || 0);
+        const headH = b.split && !pending ? heights[`${b.key}#head`] || 0 : 0;
+        const tailH = b.split && !pending ? heights[`${b.key}#tail`] || 0 : 0;
         if (band.colH[band.col] + need <= avail || freshPage) {
-            band.cols[band.col].push(b); band.colH[band.col] += bh; i += 1;
+            band.cols[band.col].push(b); band.colH[band.col] += bh; take();
         } else if (!b.keepWithNext && cut > 0 && bh - cut <= room) {
             // fits with a smaller picture: shrink the picture just enough
             const fitPx = Math.min(cut, Math.ceil(bh - room) + 1);
             const placed = { ...b, fitPx };
-            band.cols[band.col].push(placed); band.colH[band.col] += bh - fitPx; i += 1;
+            band.cols[band.col].push(placed); band.colH[band.col] += bh - fitPx; take();
+        } else if (headH > 0 && tailH > 0 && room >= minSplitPx && headH <= room) {
+            // the question part fits here, its options continue at the top of the next column
+            band.cols[band.col].push({ ...b, key: `${b.key}#head`, part: 'head', split: false });
+            band.colH[band.col] += headH;
+            take();
+            pending = { ...b, key: `${b.key}#tail`, part: 'tail', split: false };
         } else if (band.col < nCols - 1) {
             band.col += 1;
         } else if (band.head && !band.head.contd && band.colH.every(x => x === 0) && !page.fresh && h(band.head) + need <= pageHeight) {

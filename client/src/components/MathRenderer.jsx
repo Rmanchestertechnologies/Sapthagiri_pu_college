@@ -38,6 +38,20 @@ const KATEX_CONFIG = {
 
 export { processMathOnly, smartConvertRaw, tokenizeMarkdown, normalizeEquation, ensureMathDelimiters };
 
+// Finished HTML per piece of text. The same text is drawn many times (the print screen draws every question twice: once
+// hidden to measure it, once on the page; every relayout draws it again), and making it (maths + cleaning) is the slow part.
+const htmlCache = new Map();
+const HTML_CACHE_LIMIT = 5000;
+function mathHtml(text) {
+    let html = htmlCache.get(text);
+    if (html === undefined) {
+        html = DOMPurify.sanitize(processMathOnly(text), KATEX_CONFIG);
+        htmlCache.set(text, html);
+        if (htmlCache.size > HTML_CACHE_LIMIT) htmlCache.delete(htmlCache.keys().next().value);
+    }
+    return html;
+}
+
 const MathRenderer = ({
     text,
     className = '',
@@ -94,14 +108,14 @@ const MathRenderer = ({
             }
             return {
                 type: 'text',
-                html: DOMPurify.sanitize(processMathOnly(part), KATEX_CONFIG),
+                html: mathHtml(part),
                 key: index,
             };
         }).filter(Boolean);
     }, [safeText, hasImages]);
 
     if (!hasImages) {
-        const renderedHtml = DOMPurify.sanitize(processMathOnly(safeText), KATEX_CONFIG);
+        const renderedHtml = mathHtml(safeText);
         return (
             <span
                 className={`math-renderer ${inline ? 'inline-math' : ''} ${className}`}

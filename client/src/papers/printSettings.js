@@ -10,7 +10,7 @@ export const FONTS = [
 ];
 export const LINE_HEIGHTS = { compact: 1.25, normal: 1.38, relaxed: 1.55 };
 // space above / below every question, in mm
-export const GAPS = { none: [0.4, 0.6], small: [1, 1.3], normal: [1.6, 2.2], large: [2.8, 3.6] };
+export const GAPS = { none: [0.4, 0.6], small: [0.9, 1.2], normal: [1.3, 1.7], large: [2.6, 3.4] };
 // picture height in mm: [two-column page, one-column page]
 export const FIGURE_SIZES = { small: [26, 32], medium: [34, 42], large: [44, 56] };
 export const LABEL_STYLES = { number: ['1', '2', '3', '4', '5', '6'], letter: ['A', 'B', 'C', 'D', 'E', 'F'], small: ['a', 'b', 'c', 'd', 'e', 'f'] };
@@ -28,6 +28,7 @@ export function defaultPrintSettings(kind) {
         figure: 'auto',
         figureSize: 'medium',
         autoFit: true,
+        splitQuestions: true, // a long question may continue in the next column (no big gaps)
         font: 'times',
         fontSize: 11.5,
         lineHeight: 'normal',
@@ -61,6 +62,7 @@ export function normalizePrintSettings(raw, kind) {
         figure: pick(s.figure, ['auto', 'beside', 'below'], d.figure),
         figureSize: pick(s.figureSize, Object.keys(FIGURE_SIZES), d.figureSize),
         autoFit: s.autoFit === undefined ? d.autoFit : Boolean(s.autoFit),
+        splitQuestions: s.splitQuestions === undefined ? d.splitQuestions : Boolean(s.splitQuestions),
         font: pick(s.font, FONTS.map(f => f.key), d.font),
         fontSize: Math.round(num(s.fontSize, 9, 16, d.fontSize) * 2) / 2,
         lineHeight: pick(s.lineHeight, Object.keys(LINE_HEIGHTS), d.lineHeight),

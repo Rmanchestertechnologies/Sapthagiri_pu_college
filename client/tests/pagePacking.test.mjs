@@ -103,3 +103,46 @@ test('columns with shrunk pictures are never taller than the page (two columns, 
     });
     assert.equal(order(pages).length, 40);
 });
+
+test('a long question continues in the next column instead of leaving a gap', () => {
+    // one column, page 1000: a (700) leaves 300; b (500) = question part 260 + options 240 -> part here, options on the next page
+    const blocks = [item('a', 700), { ...item('b', 500), split: true }, item('c', 100)];
+    const heights = { a: 700, b: 500, 'b#head': 260, 'b#tail': 250, c: 100 };
+    const pages = pack(blocks, heights, 0, 1000, false);
+    assert.deepEqual(pages[0].bands[0].cols[0].map(x => x.key), ['a', 'b#head']);
+    assert.deepEqual(pages[1].bands[0].cols[0].map(x => x.key), ['b#tail', 'c']);
+    assert.equal(pages[0].bands[0].cols[0][1].part, 'head');
+    assert.equal(pages[1].bands[0].cols[0][0].part, 'tail');
+});
+
+test('a question is not split when the room left is small or its question part does not fit', () => {
+    const heights = { a: 950, b: 500, 'b#head': 260, 'b#tail': 250 };
+    let pages = pack([item('a', 950), { ...item('b', 500), split: true }], heights, 0, 1000, false);
+    assert.deepEqual(order(pages), ['a', 'b']); // 50 px left: not worth splitting
+    const h2 = { a: 800, b: 500, 'b#head': 260, 'b#tail': 250 };
+    pages = pack([item('a', 800), { ...item('b', 500), split: true }], h2, 0, 1000, false);
+    assert.deepEqual(order(pages), ['a', 'b']); // 200 px left, question part 260: moves whole
+});
+
+test('split questions never make a column taller than the page (two columns, many sizes)', () => {
+    const blocks = [head('P'), ...Array.from({ length: 50 }, (_, i) => ({ ...item(`p${i}`, 140 + (i * 83) % 420), split: i % 3 !== 0 }))];
+    const heights = Object.fromEntries(blocks.map(b => [b.key, b.h]));
+    heights['P-contd'] = 40;
+    blocks.filter(b => b.split).forEach(b => { heights[`${b.key}#head`] = Math.round(b.h * 0.6); heights[`${b.key}#tail`] = Math.round(b.h * 0.45); });
+    const pages = pack(blocks, heights, 150, 1000, true);
+    const seen = [];
+    pages.forEach((p, pi) => {
+        let used = pi === 0 ? 150 : 0;
+        p.bands.forEach(bd => {
+            used += bd.head ? 40 : 0;
+            used += Math.max(0, ...bd.cols.map(c => c.reduce((n, x) => n + heights[x.key], 0)));
+            bd.cols.flat().forEach(x => seen.push(x.key));
+        });
+        assert.ok(used <= 1000 + 0.5, `page ${pi + 1} uses ${used}`);
+    });
+    // every question appears once, whole or as its two parts in order
+    blocks.filter(b => b.kind === 'item').forEach(b => {
+        const whole = seen.includes(b.key); const h = seen.indexOf(`${b.key}#head`); const t = seen.indexOf(`${b.key}#tail`);
+        assert.ok(whole !== (h >= 0 && t === h + 1) || (whole && h < 0 && t < 0), b.key);
+    });
+});

@@ -127,6 +127,37 @@ export function cleanQuestionText(text, q = null) {
  * repairs any split words caused by inline image markers (e.g. "plo {{IMG}} s" -> "plots"),
  * and returns clean text plus the extracted diagram URL.
  */
+const isWordChar = (c) => /\w/.test(c);
+
+/**
+ * Removes every picture marker matched by `marker` (a global regex). A marker that sat inside a word with no space on either
+ * side ("plo{{IMG::x}}ts") is removed and the word joined again ("plots"); any other marker becomes a space, so
+ * "the sequence {{IMG::x}} and" stays "the sequence and" (the old pattern glued it into "sequenceand", and with two pictures
+ * in a sentence it swallowed the text between them). One pass over the text: a picture kept inside the text as base64 is
+ * 100 KB+ of letters and digits, and the old pattern took seconds on every such question.
+ */
+export function removePictureMarkers(text, marker) {
+    const s = String(text || '');
+    marker.lastIndex = 0;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = marker.exec(s))) {
+        if (m[0].length === 0) { marker.lastIndex += 1; continue; }
+        out += s.slice(last, m.index);
+        const end = m.index + m[0].length;
+        // inside a word: a letter or digit right before the marker and right after it, with no space between
+        if (out.length > 0 && isWordChar(out[out.length - 1]) && end < s.length && isWordChar(s[end])) {
+            last = end;
+        } else {
+            out += ' ';
+            last = end;
+        }
+        marker.lastIndex = last > marker.lastIndex ? last : marker.lastIndex;
+    }
+    return out + s.slice(last);
+}
+
 export function extractDiagramFromText(rawText, existingImageUrl) {
     if (!rawText) return { cleanText: '', diagramUrl: existingImageUrl || null };
 
@@ -137,24 +168,21 @@ export function extractDiagramFromText(rawText, existingImageUrl) {
     const imgMatch1 = cleanText.match(/\{\{IMG::(.*?)\}\}/i);
     if (imgMatch1) {
         if (!extractedUrl) extractedUrl = imgMatch1[1].trim();
-        cleanText = cleanText.replace(/(\w+)\s*\{\{IMG::.*?\}\}\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/\{\{IMG::.*?\}\}/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /\{\{IMG::.*?\}\}/gi);
     }
 
     // Pattern 2: ![alt](url)
     const imgMatch2 = cleanText.match(/!\[(.*?)\]\((.*?)\)/i);
     if (imgMatch2) {
         if (!extractedUrl) extractedUrl = imgMatch2[2].trim();
-        cleanText = cleanText.replace(/(\w+)\s*!\[.*?\]\(.*?\)\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/!\[.*?\]\(.*?\)/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /!\[.*?\]\(.*?\)/gi);
     }
 
     // Pattern 3: <img ... src="..." />
     const imgMatch3 = cleanText.match(/<img[^>]+src=["']([^"']+)["'][^>]*>/i);
     if (imgMatch3) {
         if (!extractedUrl) extractedUrl = imgMatch3[1].trim();
-        cleanText = cleanText.replace(/(\w+)\s*<img[^>]*>\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/<img[^>]*>/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /<img[^>]*>/gi);
     }
 
     // Clean up excessive whitespace

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api';
 
 import MathRenderer from '../../components/MathRenderer';
+import { removePictureMarkers } from '../../components/question/parsing';
 import ResizableDiagram from '../../components/ResizableDiagram';
 
 function extractDiagramFromText(rawText, existingImageUrl) {
@@ -13,22 +14,19 @@ function extractDiagramFromText(rawText, existingImageUrl) {
     const imgMatch1 = cleanText.match(/\{\{IMG::(.*?)\}\}/i);
     if (imgMatch1) {
         if (!extractedUrl) extractedUrl = imgMatch1[1].trim();
-        cleanText = cleanText.replace(/(\w+)\s*\{\{IMG::.*?\}\}\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/\{\{IMG::.*?\}\}/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /\{\{IMG::.*?\}\}/gi);
     }
 
     const imgMatch2 = cleanText.match(/!\[(.*?)\]\((.*?)\)/i);
     if (imgMatch2) {
         if (!extractedUrl) extractedUrl = imgMatch2[2].trim();
-        cleanText = cleanText.replace(/(\w+)\s*!\[.*?\]\(.*?\)\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/!\[.*?\]\(.*?\)/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /!\[.*?\]\(.*?\)/gi);
     }
 
     const imgMatch3 = cleanText.match(/<img[^>]+src=["']([^"']+)["'][^>]*>/i);
     if (imgMatch3) {
         if (!extractedUrl) extractedUrl = imgMatch3[1].trim();
-        cleanText = cleanText.replace(/(\w+)\s*<img[^>]*>\s*(\w+)/gi, (m, p1, p2) => p1 + p2);
-        cleanText = cleanText.replace(/<img[^>]*>/gi, ' ');
+        cleanText = removePictureMarkers(cleanText, /<img[^>]*>/gi);
     }
 
     cleanText = cleanText.replace(/\s{2,}/g, ' ').trim();

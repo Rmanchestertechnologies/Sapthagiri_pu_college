@@ -1,7 +1,7 @@
 // The printed paper. Layout settings on the left, the A4 paper on the right exactly as it prints. "Print / Save as PDF" uses
 // the browser's own print, so what you see is what comes out. The settings (columns, options per line, labels, pictures,
 // font, spacing, marks, watermark, ...) are saved with the paper, and the look is remembered for the next paper.
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import MathRenderer from '../components/MathRenderer';
@@ -37,8 +37,10 @@ function optionColumns(options, twoColumnPage, choice) {
     if (choice !== 'auto') return Number(choice) || 4;
     if (options.some(o => hasImage(o.text))) return 2;
     const longest = Math.max(0, ...options.map(o => visibleLength(o.text)));
-    const short = twoColumnPage ? 9 : 16;
-    const medium = twoColumnPage ? 22 : 40;
+    // two per line up to ~30 characters on a half-page column (match codes such as "A-(2), B-(3), C-(1), D-(4)" fit);
+    // anything that still does not fit its cell is moved to fewer per line after measuring (see fitCols)
+    const short = twoColumnPage ? 10 : 18;
+    const medium = twoColumnPage ? 30 : 60;
     if (longest <= short) return 4;
     if (longest <= medium) return 2;
     return 1;
@@ -65,21 +67,15 @@ function Figure({ src, number, heightMm, maxWidthMm, overridePx }) {
 }
 
 // memo: the pages are laid out again when a picture loads; questions whose props did not change are not drawn again
-const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags }) {
+// part: undefined = the whole question; 'head' = question part only; 'tail' = its options (and answer, solution), when a long
+// question continues in the next column. showContd: the tail says whose options they are (always in the measuring copy).
+const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, part, showContd }) {
     const m = buildQuestionPreview(q);
     const twoCol = ps.columns === 2;
     const planned = m ? optionColumns(m.options, twoCol, ps.optionsPerLine) : 1;
-    // The plan above guesses widths from the text; a formula can print wider. After drawing, an option that does not fit
-    // its cell moves the question to fewer options per line (4 -> 2 -> 1), so options never run into each other.
-    const optsRef = useRef(null);
-    const [fit, setFit] = useState({ planned, cols: planned });
-    const cols = fit.planned === planned ? Math.min(planned, fit.cols) : planned;
-    useLayoutEffect(() => {
-        const el = optsRef.current;
-        if (!el || cols <= 1) return;
-        const tooWide = [...el.querySelectorAll('.pq-opt')].some(o => o.scrollWidth > o.clientWidth + 1);
-        if (tooWide) setFit({ planned, cols: cols >= 4 ? 2 : 1 });
-    });
+    // The plan above guesses widths from the text; a formula can print wider. The page layout checks every question's
+    // options in one go when it measures (PagedLayout) and asks for fewer per line (fitCols) where one does not fit its cell.
+    const cols = fitCols ? Math.min(planned, fitCols) : planned;
     if (!m) return null;
     const correctIdx = m.options.findIndex(o => o.correct);
     const beside = figureBeside(ps) && Boolean(m.diagramUrl);
@@ -125,18 +121,22 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
             )}
         </>
     );
+    const isHead = part === 'head';
+    const isTail = part === 'tail';
     return (
-        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${padTop}mm 0 ${padBottom}mm` }}>
+        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${isTail ? 0.4 : padTop}mm 0 ${isHead ? 0.4 : padBottom}mm` }}>
             <div className="pq-row">
-                <span className="pq-no">{number}.</span>
+                <span className="pq-no" style={isTail ? { visibility: 'hidden' } : undefined}>{number}.</span>
                 <div className="pq-body">
-                    {beside ? (
+                    {isTail && showContd && <div className="pq-contd">(Question {number} continued)</div>}
+                    {!isTail && (beside ? (
                         <div className="pq-top"><div className="pq-main">{main}</div>{figure}</div>
                     ) : (
                         <>{main}{figure}</>
-                    )}
+                    ))}
+                    {isHead ? null : <>
                     {m.options.length > 0 && (
-                        <div ref={optsRef} className="pq-opts" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                        <div className="pq-opts" data-opts={qid(q)} data-cols={cols} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
                                 <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''}`}>
                                     <span className="pq-ol">{optionMark(ps.labels, i)}</span>
@@ -153,8 +153,9 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                         <div className="pq-sol"><b>Solution: </b><span className="whitespace-pre-line"><T v={m.solution} /></span></div>
                     )}
                     {showTags && <Tags q={q} />}
+                    </>}
                 </div>
-                {ps.showMarks && marks ? <span className="pq-marks">[{marks}]</span> : null}
+                {ps.showMarks && marks && !isTail ? <span className="pq-marks">[{marks}]</span> : null}
             </div>
         </div>
     );
@@ -209,10 +210,10 @@ const PRINT_CSS = `
 .pq-statements { margin: 0.6mm 0 1mm; }
 .pq-stmt { display: flex; gap: 1.6mm; margin-bottom: 0.5mm; }
 .pq-stmt-l { flex-shrink: 0; }
-.pq-match { width: 100%; border-collapse: collapse; margin: 1mm 0 1.4mm; font-size: 0.95em; }
-.pq-match th, .pq-match td { border: 0.3mm solid #444; padding: 0.8mm 1.5mm; text-align: left; vertical-align: top; }
+.pq-match { width: 100%; border-collapse: collapse; margin: 0.8mm 0 1mm; font-size: 0.9em; line-height: 1.25; }
+.pq-match th, .pq-match td { border: 0.3mm solid #444; padding: 0.4mm 1mm; text-align: left; vertical-align: top; }
 .pq-match th { background: #f1f1f1; }
-.pq-ml { width: 7mm; text-align: center !important; font-weight: 700; }
+.pq-ml { width: 5.5mm; text-align: center !important; font-weight: 700; padding-left: 0 !important; padding-right: 0 !important; }
 .pq-fig { margin: 1mm 0 1.4mm; }
 .pq-fig.side { margin: 0.5mm 0 1mm; flex-shrink: 0; }
 .pq-opts { display: grid; column-gap: 3mm; row-gap: 0.8mm; }
@@ -238,7 +239,7 @@ const PRINT_CSS = `
   html, body { background: #fff !important; }
   .print-wrap { padding: 0 !important; background: #fff !important; display: block !important; }
   .sheet { box-shadow: none !important; width: auto !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; }
-  .sheet-page { width: 188mm !important; height: 270mm !important; break-after: page; page-break-after: always; }
+  .sheet-page { width: 188mm !important; height: 270mm !important; break-after: page; page-break-after: always; content-visibility: visible !important; }
   .sheet-page:last-child { break-after: auto; page-break-after: auto; }
   .sheet-foot { left: 0 !important; right: 0 !important; bottom: 0 !important; }
   /* the invisible measuring copy must not add blank pages at the end */
@@ -262,6 +263,16 @@ export default function PrintPaper({ source = null }) {
     const [err, setErr] = useState('');
     const [ps, setPs] = useState(null); // print settings
     const [saveState, setSaveState] = useState('');
+    const [progress, setProgress] = useState({ shown: 0, total: 0 }); // pages drawn so far (printing waits for all)
+    // questions whose options did not fit their cells at the planned number per line: qid -> options per line (PagedLayout)
+    const [optFit, setOptFit] = useState({});
+    const widthKey = ps ? JSON.stringify([ps.fontSize, ps.font, ps.columns, ps.optionsPerLine, ps.labels, ps.lineHeight]) : '';
+    useEffect(() => { setOptFit({}); }, [widthKey]);
+    const onOptionsOverflow = (list) => setOptFit(prev => {
+        const next = { ...prev };
+        list.forEach(([key, cols]) => { if (!next[key] || next[key] > cols) next[key] = cols; });
+        return next;
+    });
     const saveTimer = useRef(null);
     const firstSettings = useRef(null);
 
@@ -328,6 +339,8 @@ export default function PrintPaper({ source = null }) {
 
     const view = ps?.view || 'paper';
     const newPagePerSubject = Boolean(ps?.subjectNewPage);
+    // a long question may continue in the next column (its options there) instead of leaving a big gap; off = keep whole
+    const splitOk = ps ? ps.splitQuestions !== false : true;
     // the paper as a list of blocks for the page layout: a heading per subject, then its questions
     const blocks = useMemo(() => {
         const out = [];
@@ -338,12 +351,12 @@ export default function PrintPaper({ source = null }) {
                 // Solutions: the question, then its solution in pieces that can run on into the next column / page (a long
                 // worked solution no longer has to fit on one page). The first piece stays with its question.
                 const parts = view === 'solutions' ? splitSolution(buildQuestionPreview(q)?.solution || '') : [];
-                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0 });
+                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0, split: splitOk });
                 parts.forEach((text, pi) => out.push({ key: `${qid(q)}-sol${pi}-${setName}`, kind: 'item', solutionOf: q, number, text, first: pi === 0, last: pi === parts.length - 1 }));
             });
         });
         return out;
-    }, [printSections, view, newPagePerSubject, setName]);
+    }, [printSections, view, newPagePerSubject, setName, splitOk]);
 
     useEffect(() => {
         if (data) document.title = `${data.exam.name}${paperSet && !paperSet.unavailable ? ` - Set ${setName}` : ''}${view === 'key' ? ' - Answer key' : view === 'solutions' ? ' - Solutions' : view === 'answers' ? ' - With answers' : ''}`;
@@ -381,7 +394,7 @@ export default function PrintPaper({ source = null }) {
         }
         if (b.note) return <div className="sec-sub" style={{ fontWeight: 700, margin: '1mm 0' }}>{b.note}</div>;
         if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} showContd={!extra || extra.colStart} />;
-        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} />;
+        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} fitCols={optFit[qid(b.q)]} part={b.part} showContd={!extra || extra.colStart} />;
     };
 
     const header = (
@@ -417,14 +430,16 @@ export default function PrintPaper({ source = null }) {
 
     const watermark = ps.watermark ? { src: LOGO, opacity: ps.watermarkOpacity / 100, scale: ps.watermarkSize / 100 } : null;
     // anything besides the blocks themselves that changes their heights
-    const layoutKey = JSON.stringify([ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
+    const layoutKey = JSON.stringify([optFit, ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
 
     return (
         <div className="min-h-screen bg-slate-100">
             <style>{PRINT_CSS}</style>
             <div className="no-print">
                 <TopBar back={backPath} backLabel={source ? source.backLabel : 'Paper'} title={exam.name} subtitle={`${total} questions · ${marks} marks`}
-                    right={<Btn kind="green" onClick={() => window.print()}><Printer className="h-4 w-4" />Print / Save as PDF</Btn>} />
+                    right={view !== 'key' && (progress.total === 0 || progress.shown < progress.total)
+                        ? <Btn kind="green" disabled busy><Printer className="h-4 w-4" />Preparing pages {progress.shown}/{progress.total}</Btn>
+                        : <Btn kind="green" onClick={() => window.print()}><Printer className="h-4 w-4" />Print / Save as PDF</Btn>} />
             </div>
 
             <div className="print-wrap mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start">
@@ -476,6 +491,8 @@ export default function PrintPaper({ source = null }) {
                             lineHeight={lineHeight}
                             fontFamily={fontCss}
                             renderBlock={renderBlock}
+                            onOptionsOverflow={onOptionsOverflow}
+                            onProgress={(shown, totalPages) => setProgress({ shown, total: totalPages })}
                             layoutKey={layoutKey}
                             autoFit={ps.autoFit}
                             watermark={watermark}
