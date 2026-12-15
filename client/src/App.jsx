@@ -44,7 +44,7 @@ const ApiLoaderLinker = ({ children }) => {
 };
 
 const AppLoadingSpinner = () => (
-    <div className="min-h-screen bg-[#071328] flex flex-col items-center justify-center p-6 font-sans animate-fade-in relative overflow-hidden">
+    <div className="min-h-screen bg-[#160606] flex flex-col items-center justify-center p-6 font-sans animate-fade-in relative overflow-hidden">
         {/* Background decorative glow */}
         <div className="absolute w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
         
@@ -115,6 +115,8 @@ function App() {
                         <Route path="/papers/:id/print" element={staff(<PrintPaper />)} />
                         <Route path="/grand-tests/:id/print" element={staff(<GrandTestPrint />)} />
                         <Route path="/grand-tests/:id/analysis" element={staff(<GrandTestAnalysis />)} />
+                        <Route path="/pyq/:id/print" element={staff(<GrandTestPrint kind="pyq" />)} />
+                        <Route path="/pyq/:id/analysis" element={staff(<GrandTestAnalysis kind="pyq" />)} />
 
                         {/* Student CBT Examination Routes */}
                         <Route path="/exam/:examId/instructions" element={<ExamInstructions />} />

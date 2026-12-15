@@ -62,7 +62,7 @@ export function MaintenanceScreen({ message, until, checking, onRetry, mode }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [until]);
     return (
-        <div className="min-h-screen relative overflow-hidden flex items-center justify-center p-6 bg-[#0c0b2c] text-white font-sans" role="alert" aria-live="polite">
+        <div className="min-h-screen relative overflow-hidden flex items-center justify-center p-6 bg-[#120505] text-white font-sans" role="alert" aria-live="polite">
             <div className="absolute -top-32 -left-24 w-[28rem] h-[28rem] rounded-full bg-indigo-500/20 blur-3xl" aria-hidden="true" />
             <div className="absolute -bottom-40 -right-24 w-[30rem] h-[30rem] rounded-full bg-sky-500/15 blur-3xl" aria-hidden="true" />
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 26 }}

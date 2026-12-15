@@ -5,11 +5,12 @@
 import MathRenderer from '../MathRenderer';
 import QuestionImage from '../QuestionImage';
 import { buildQuestionPreview } from './previewModel';
+import { questionOptionLabels } from '../../papers/printSettings';
 
 const PAPER_FONT = '"Times New Roman", Times, Georgia, serif';
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 /** 'letter' -> A B C D (JEE), 'number' -> 1 2 3 4 (NEET, CET): the same labels the printed paper uses. */
-const optionMark = (style, i) => (style === 'number' ? String(i + 1) : (LETTERS[i] || i + 1));
+const optionMark = (style, i) => (style === 'number' ? String(i + 1) : style === 'small' ? (LETTERS[i] || '').toLowerCase() || i + 1 : (LETTERS[i] || i + 1));
 
 function Text({ value, className = '', isOption = false }) {
     if (!value) return null;
@@ -89,7 +90,7 @@ export function QuestionPreviewBody({ q, number = null, showAnswer = false, show
                         return (
                             <div key={i} className={`flex items-start gap-2.5 rounded-lg px-2 py-1 ${correct ? 'bg-emerald-50' : ''}`}>
                                 <span className={`mt-[1px] flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-sans text-[11px] font-bold ${correct ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                                    {optionMark(optionStyle, i)}
+                                    {optionMark(questionOptionLabels(m, optionStyle), i)}
                                 </span>
                                 <div className="min-w-0 flex-1"><Text value={o.text} isOption /></div>
                             </div>

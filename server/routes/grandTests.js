@@ -55,7 +55,10 @@ const libraryError = (res, err) => {
 // @access  Admin / Teacher
 router.get('/library', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
     try {
-        res.json({ papers: await grandTestLibrary.listPapers({ fresh: req.query.fresh === 'true' }) });
+        // ?kind=gt (grand tests) or ?kind=pyq (previous-year papers); both when not given
+        const kind = ['gt', 'pyq'].includes(req.query.kind) ? req.query.kind : null;
+        const papers = await grandTestLibrary.listPapers({ fresh: req.query.fresh === 'true' });
+        res.json({ papers: kind ? papers.filter(p => p.kind === kind) : papers });
     } catch (err) { libraryError(res, err); }
 });
 

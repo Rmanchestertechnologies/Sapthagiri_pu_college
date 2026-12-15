@@ -380,6 +380,18 @@ function mapSupabaseToQuestion(row, usageMap = null) {
         if (!assertion && aMatch) assertion = aMatch[1].trim();
         if (!reason && rMatch) reason = rMatch[1].trim();
     }
+    // Some uploads put the instruction line in "Assertion" and the real assertion in "Reason":
+    //   "Assertion: Given below are two statements: one is labelled as Assertion A ... Reason: Assertion A : <text>"
+    // The instruction becomes the question line and the real assertion the Assertion. When the real reason is not in the
+    // bank at all, the question is marked (it cannot be answered) instead of printing the assertion as the reason.
+    let arReasonLost = false;
+    if (/^\s*Given below are two statements/i.test(assertion) && /^\s*Assertion\s*(?:\(?A\)?)?\s*:/i.test(reason)) {
+        const intro = assertion.trim();
+        const rest = reason.replace(/^\s*Assertion\s*(?:\(?A\)?)?\s*:\s*/i, '');
+        const split = rest.match(/^([\s\S]*?)\s+Reason\s*(?:\(?R\)?)?\s*:\s*([\s\S]+)$/i);
+        if (split) { assertion = split[1].trim(); reason = split[2].trim(); } else { assertion = rest.trim(); reason = ''; arReasonLost = true; }
+        cleanQuestion = `${intro}\nAssertion (A): ${assertion}${reason ? `\nReason (R): ${reason}` : ''}`;
+    }
 
     // Field-Specific Fallbacks: Statement-Based
     // Ground truth: Support multi-statement questions (Statement I, II, III, IV...) without dropping statements or diagrams
@@ -685,6 +697,7 @@ function mapSupabaseToQuestion(row, usageMap = null) {
     if (!keyProblem && type === 'MATCH_FOLLOWING' && matchColumnsIncomplete(colA, colB, options)) keyProblem = 'MATCH_COLUMNS_INCOMPLETE';
 
     // An assertion-reason question whose Reason is missing (the bank text stops after "Reason:") cannot be answered.
+    if (!keyProblem && arReasonLost) keyProblem = 'AR_INCOMPLETE';
     if (!keyProblem && type === 'ASSERTION_REASON') {
         const reasonColumn = String(row.reason || '').trim();
         const reasonInText = /Reason\s*(?:\(R\))?\s*[:\-]\s*\S[\s\S]{6,}/i.test(rawQuestion || '');

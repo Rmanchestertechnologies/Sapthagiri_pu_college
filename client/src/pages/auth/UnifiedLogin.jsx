@@ -45,11 +45,11 @@ const UnifiedLogin = () => {
     const field = 'w-full rounded-2xl border border-slate-200 bg-white/80 py-3.5 pl-12 pr-4 text-sm font-semibold text-slate-800 placeholder:text-slate-400 outline-none focus:border-amber-500';
 
     return (
-        <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-[#050e1f] font-sans">
+        <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-[#0d0303] font-sans">
             {/* brand side */}
             <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden p-12 text-white">
                 <div className="absolute inset-0 bg-cover bg-center opacity-40 scale-105" style={{ backgroundImage: "url('/SapthagiriCampus.webp')" }} aria-hidden="true" />
-                <div className="absolute inset-0 bg-gradient-to-br from-[#050e1f]/95 via-[#081b3b]/85 to-[#0d2a5e]/70" aria-hidden="true" />
+                <div className="absolute inset-0 bg-gradient-to-br from-[#0d0303]/95 via-[#1a0605]/85 to-[#5f1c19]/70" aria-hidden="true" />
                 <div className="absolute -bottom-24 -left-16 w-96 h-96 rounded-full bg-amber-500/20 blur-3xl" aria-hidden="true" />
                 <div className="relative flex items-center gap-3">
                     <span className="w-12 h-12 rounded-2xl bg-white p-1 shadow-xl"><img src="/SapthagiriLogo.jpg" alt="" className="w-full h-full object-contain rounded-xl" /></span>
@@ -78,11 +78,11 @@ const UnifiedLogin = () => {
                 <motion.div initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING.island} className="relative w-full max-w-md">
                     <div className="lg:hidden text-center mb-8">
                         <span className="inline-block w-16 h-16 rounded-2xl bg-white p-1 shadow-xl ring-2 ring-amber-400/70"><img src="/SapthagiriLogo.jpg" alt="Sapthagiri PU College" className="w-full h-full object-contain rounded-xl" /></span>
-                        <h1 className="mt-4 text-2xl font-black text-[#081b3b]">Sapthagiri PU College</h1>
+                        <h1 className="mt-4 text-2xl font-black text-[#1a0605]">Sapthagiri PU College</h1>
                     </div>
 
-                    <div className="rounded-[28px] bg-white/90 backdrop-blur-xl p-8 sm:p-10 shadow-[0_30px_70px_-25px_rgba(8,27,59,0.35)] border border-white">
-                        <h2 className="text-2xl font-extrabold text-[#081b3b]">Welcome back</h2>
+                    <div className="rounded-[28px] bg-white/90 backdrop-blur-xl p-8 sm:p-10 shadow-[0_30px_70px_-25px_rgba(42,11,10,0.40)] border border-white">
+                        <h2 className="text-2xl font-extrabold text-[#1a0605]">Welcome back</h2>
                         <p className="mt-1 text-sm text-slate-500 font-medium">Sign in to the question paper portal.</p>
 
                         {error && (
@@ -94,7 +94,7 @@ const UnifiedLogin = () => {
 
                         <form onSubmit={onSubmit} className="mt-7 space-y-5">
                             <label className="block">
-                                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#081b3b] mb-2">College ID / email</span>
+                                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#1a0605] mb-2">College ID / email</span>
                                 <span className="relative block">
                                     <Mail size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
                                     <input type="email" required autoComplete="username" placeholder="name@example.com" value={formData.email}
@@ -102,7 +102,7 @@ const UnifiedLogin = () => {
                                 </span>
                             </label>
                             <label className="block">
-                                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#081b3b] mb-2">Password</span>
+                                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#1a0605] mb-2">Password</span>
                                 <span className="relative block">
                                     <Lock size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
                                     <input type={showPassword ? 'text' : 'password'} required autoComplete="current-password" placeholder="••••••••" value={formData.password}
@@ -115,7 +115,7 @@ const UnifiedLogin = () => {
                             </label>
 
                             <motion.button type="submit" disabled={isSubmitting} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} transition={SPRING.press}
-                                className="group w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#081b3b] to-[#0d2a5e] py-4 text-sm font-extrabold uppercase tracking-widest text-amber-400 shadow-xl shadow-blue-950/25 disabled:opacity-70">
+                                className="group w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1a0605] to-[#5f1c19] py-4 text-sm font-extrabold uppercase tracking-widest text-amber-400 shadow-xl shadow-blue-950/25 disabled:opacity-70">
                                 {isSubmitting ? (
                                     <><span className="w-4 h-4 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" /><span>Signing in…</span></>
                                 ) : (

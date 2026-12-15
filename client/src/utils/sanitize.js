@@ -84,7 +84,8 @@ export function cleanOptionText(text) {
     if (isMatchingCombo) {
         // If option starts with outer option index like "(1) A-iv, B-ii" or "(1) (p)-(ii)", strip only the outer index
         str = str.replace(/^\s*(?:\([1-4A-Da-d]\)|\[[1-4A-Da-d]\]|[1-4A-Da-d][\.\:\)])\s+(?=\(?[A-Da-d1-4p-tP-T]\)?\s*[-–—:->→\\])/i, '');
-    } else if (!isStatementCombo) {
+    } else if (!isStatementCombo && !/^\s*\(?[A-Da-dR]\)?\s+(?:is|are|was|were|alone|only|and|or|both|correct|incorrect|true|false)\b/i.test(str)) {
+        // ("(A) is true but (R) is false" is a sentence about Assertion A, not an option labelled A: its "(A)" stays.)
         // A leading label is "(A)", "[2]", "A.", "1)" ... A bare "1." / "4-" is only a label when whitespace follows it:
         // "1.5 m", "2.5 eV" and "4-methylpentane" are values and must keep their first digit.
         str = str.replace(/^\s*(?:\([A-Da-d1-4]\)|\[[A-Da-d1-4]\]|[A-Da-d1-4][\.\:\-\)](?=\s))\s*(?=\S)/i, '');

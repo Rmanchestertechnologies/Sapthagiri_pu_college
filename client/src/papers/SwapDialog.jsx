@@ -7,15 +7,18 @@ import QuestionPreviewCard, { QuestionPreviewBody } from '../components/question
 import { questionKey, qid, isNumericalQ, errorText } from './paperApi';
 import { Btn, Loading, ErrorBox } from './ui';
 import Badges from './Badges';
+import UsedMark from './UsedMark';
+import { repeatBlock } from './repeatRule';
 
-export default function SwapDialog({ q, number, subject, classLevel, examType, optionStyle = 'letter', chapterList, takenIds, takenKeys, onPick, onClose }) {
+export default function SwapDialog({ q, number, subject, classLevel, examType, optionStyle = 'letter', chapterList, takenIds, takenKeys, onPick, onClose, paperId = null, rule = { days: 'any' } }) {
     const [chapter, setChapter] = useState(q.chapter || '');
     const [state, setState] = useState({ items: [], page: 0, pages: 1, loading: true, error: '' });
     const [autoBusy, setAutoBusy] = useState(false);
     const req = useRef(0);
     const wantNumerical = isNumericalQ(q);
 
-    const fits = useCallback((x) => isNumericalQ(x) === wantNumerical && !takenIds.has(qid(x)) && !takenKeys.has(questionKey(x)) && !x.keyProblem, [wantNumerical, takenIds, takenKeys]);
+    // alternatives: same kind (numerical or not), not already in the paper, no fault, and allowed by the college's repeat rule
+    const fits = useCallback((x) => isNumericalQ(x) === wantNumerical && !takenIds.has(qid(x)) && !takenKeys.has(questionKey(x)) && !x.keyProblem && !repeatBlock(x, rule, paperId), [wantNumerical, takenIds, takenKeys, rule, paperId]);
 
     const load = useCallback(async (page) => {
         const r = ++req.current;
@@ -55,7 +58,7 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
                 subject, classLevel, examType,
                 chapters: chapter ? [chapter] : [],
                 count: 1, numericalCount: wantNumerical ? 1 : 0,
-                excludeIds: [...takenIds], excludeKeys: [...takenKeys],
+                excludeIds: [...takenIds], excludeKeys: [...takenKeys], paperId,
             });
             const pick = (res.data.questions || []).find(fits);
             if (pick) onPick(pick);
@@ -102,7 +105,7 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
                                 key={qid(x)}
                                 q={x}
                                 badges={<Badges q={x} />}
-                                actions={<button onClick={() => onPick(x)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">Use this</button>}
+                                actions={<><UsedMark q={x} paperId={paperId} rule={rule} /><button onClick={() => onPick(x)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">Use this</button></>}
                             />
                         ))}
                     </div>

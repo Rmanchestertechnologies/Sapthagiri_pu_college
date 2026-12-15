@@ -249,9 +249,9 @@ export default function ExamManagement() {
                         }}
                         style={{
                             padding: '10px 18px',
-                            background: '#071328',
-                            color: '#a5b4fc',
-                            border: '1.5px solid #6366f1',
+                            background: '#160606',
+                            color: '#dc9b95',
+                            border: '1.5px solid #8b2c26',
                             borderRadius: '12px',
                             fontWeight: 800,
                             fontSize: '12px',
@@ -478,7 +478,7 @@ export default function ExamManagement() {
                             {/* Grand Test Papers Section */}
                             {grandTests.length > 0 && (
                                 <div style={{ marginBottom: 16 }}>
-                                    <div style={{ fontSize: 12, fontWeight: 700, color: '#001f6d', marginBottom: 8, background: '#f0f4ff', padding: '6px 10px', borderRadius: 8, border: '1px solid #c7d2fe' }}>
+                                    <div style={{ fontSize: 12, fontWeight: 700, color: '#001f6d', marginBottom: 8, background: '#f0f4ff', padding: '6px 10px', borderRadius: 8, border: '1px solid #ecc6c2' }}>
                                         📋 OR — Select a Grand Test Paper
                                     </div>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12, maxHeight: 160, overflowY: 'auto' }}>
@@ -489,7 +489,7 @@ export default function ExamManagement() {
                                                 style={{
                                                     display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px',
                                                     border: selectedGTId === gt._id ? '2px solid #001f6d' : '1.5px solid #e5e7eb',
-                                                    borderRadius: 10, cursor: 'pointer', background: selectedGTId === gt._id ? '#eef2ff' : '#fff',
+                                                    borderRadius: 10, cursor: 'pointer', background: selectedGTId === gt._id ? '#fbf4f3' : '#fff',
                                                     transition: 'all 0.15s'
                                                 }}
                                             >

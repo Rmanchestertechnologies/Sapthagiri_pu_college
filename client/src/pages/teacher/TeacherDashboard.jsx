@@ -27,10 +27,8 @@ const TEACHER_NAV = [
     {
         group: 'Library',
         items: [
-            { title: 'Question Bank', path: '/teacher/dashboard/add-question', Icon: Database, desc: 'Add and manage questions' },
-            { title: 'Older papers', path: '/teacher/dashboard/saved-papers', Icon: FolderOpen, desc: 'Papers made before the new screens' },
-            { title: 'Grand Tests', path: '/teacher/dashboard/grand-tests', Icon: Trophy, desc: 'Grand test archives' },
-            { title: 'Previous Year Papers', path: '/teacher/dashboard/previous-year-papers', Icon: Archive, desc: 'PYQs and answer keys' },
+            { title: 'Grand Tests', path: '/teacher/dashboard/grand-tests', Icon: Trophy, desc: 'Official grand tests' },
+            { title: 'Previous Year Papers', path: '/teacher/dashboard/previous-year-papers', Icon: Archive, desc: 'Previous years\u2019 papers' },
         ],
     },
 ];
@@ -56,7 +54,7 @@ const TeacherDashboard = () => {
     const cfg = {
         id: 'teacher', home: '/teacher/dashboard', portal: `Faculty portal · ${user?.subject || 'PCMB'}`, nav, titleFor: teacherTitleFor,
         user: { initials: user?.subject ? user.subject.substring(0, 2).toUpperCase() : 'FC', name: user?.name || 'Faculty member', sub: `${user?.subject || 'PCMB'} department` },
-        actions: [{ title: 'Institutional Templates', Icon: ImageIcon, desc: 'Approved header graphics', run: () => setShowTemplateCart(true) }],
+        actions: [], // a simple menu: papers, grand tests, previous year papers (and OMR)
         topRight: null,
         quickActions: [
             { title: 'Create a paper', desc: 'NEET, JEE, CET or assignment', Icon: FilePlus2, to: '/papers/new' },
@@ -71,7 +69,8 @@ const TeacherDashboard = () => {
                 <Route path="saved-papers" element={<SavedPapers />} />
                 <Route path="grand-tests" element={<GrandTestHome />} />
                 <Route path="grand-tests/uploaded" element={<GrandTestList />} />
-                <Route path="previous-year-papers" element={<PreviousYearPapers />} />
+                <Route path="previous-year-papers" element={<GrandTestHome kind="pyq" />} />
+                <Route path="previous-year-papers/uploaded" element={<PreviousYearPapers />} />
                 <Route path="assignments" element={<Navigate to="/papers/new/ASSIGNMENT" replace />} />
                 <Route path="omr/*" element={<TeacherOmr />} />
                 <Route path="*" element={<Navigate to="/teacher/dashboard" replace />} />

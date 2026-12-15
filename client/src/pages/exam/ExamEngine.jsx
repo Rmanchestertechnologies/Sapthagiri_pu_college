@@ -666,7 +666,7 @@ export default function ExamEngine() {
                                                 tabIndex={0}
                                                 onClick={() => handleOptionSelect(label)}
                                                 onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); handleOptionSelect(label); } }}
-                                                style={{ ...styles.optionTextLine, cursor: 'pointer', borderRadius: 6, padding: '6px 8px', background: isChosen ? '#e0e7ff' : 'transparent', outlineOffset: 2 }}
+                                                style={{ ...styles.optionTextLine, cursor: 'pointer', borderRadius: 6, padding: '6px 8px', background: isChosen ? '#f6e4e2' : 'transparent', outlineOffset: 2 }}
                                             >
                                                 <span style={styles.optionTextLabel}>{label}.</span>
                                                 <MathRenderer inline={true} style={styles.optionTextContent} text={opt} />
@@ -860,10 +860,10 @@ const styles = {
     optionTextLabel: { fontWeight: 'bold' },
     optionTextContent: { flex: 1 },
     divider: { border: '0', borderTop: '1px solid #ccc', margin: '20px 0' },
-    dividerBlue: { border: '0', borderTop: '1px solid #4f46e5', margin: '10px 0', opacity: 0.3 },
+    dividerBlue: { border: '0', borderTop: '1px solid #74211d', margin: '10px 0', opacity: 0.3 },
     radioContainer: { display: 'flex', justifyContent: 'space-around', alignItems: 'center', flexWrap: 'wrap', marginBottom: '20px' },
     radioLabel: { display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: '16px', color: '#555' },
-    radioInput: { marginRight: '8px', width: '16px', height: '16px', accentColor: '#4f46e5' },
+    radioInput: { marginRight: '8px', width: '16px', height: '16px', accentColor: '#74211d' },
     
     actionBarContainer: { display: 'flex', flexDirection: 'column' },
     actionBarRow1: { display: 'flex', gap: '8px', padding: '12px 0', flexWrap: 'wrap', borderBottom: '1px solid #eef2f7' },
@@ -873,7 +873,7 @@ const styles = {
     btnSaveNextJEE: { background: '#16a34a', color: '#fff', border: 'none', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10, letterSpacing: '0.03em' },
     btnClearJEE: { background: '#fff', color: '#334155', border: '1px solid #cbd5e1', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10 },
     btnSaveMarkReviewJEE: { background: '#f59e0b', color: '#081b3b', border: 'none', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10 },
-    btnMarkReviewJEE: { background: '#4f46e5', color: '#fff', border: 'none', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10 },
+    btnMarkReviewJEE: { background: '#74211d', color: '#fff', border: 'none', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10 },
     btnNavJEE: { background: '#fff', color: '#475569', border: '1px solid #cbd5e1', padding: '10px 16px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10 },
     btnSubmitJEE: { background: 'linear-gradient(90deg,#081b3b,#0d2a5e)', color: '#fbbf24', border: 'none', padding: '10px 26px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: 10, letterSpacing: '0.08em', textTransform: 'uppercase' },
     
@@ -892,7 +892,7 @@ const styles = {
     statusSquare: { width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', borderRadius: '3px', fontWeight: 'bold' },
     statusPolyRed: { width: '30px', height: '30px', background: '#eb3b3b', border: '1px solid #c92a2a', clipPath: 'polygon(0 15%, 100% 0, 100% 85%, 0% 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', borderRadius: '2px', color: '#fff', fontWeight: 'bold' },
     statusPolyGreen: { width: '30px', height: '30px', background: '#22c55e', border: '1px solid #16a34a', clipPath: 'polygon(0 0, 100% 15%, 100% 100%, 0 85%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', borderRadius: '2px', color: '#fff', fontWeight: 'bold' },
-    statusCirclePurple: { width: '30px', height: '30px', background: '#6366f1', border: '1px solid #4f46e5', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: '#fff', fontWeight: 'bold' },
+    statusCirclePurple: { width: '30px', height: '30px', background: '#8b2c26', border: '1px solid #74211d', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: '#fff', fontWeight: 'bold' },
     statusDotGreenSmall: { width: '8px', height: '8px', background: '#22c55e', borderRadius: '50%', position: 'absolute', bottom: '0px', right: '0px', border: '1px solid #fff' },
     
     paletteTitle: { fontSize: 11, fontWeight: 800, color: '#081b3b', padding: '10px 14px', background: '#fff7e6', borderTop: '1px solid #fde7b0', borderBottom: '1px solid #fde7b0', textTransform: 'uppercase', letterSpacing: '0.1em' },

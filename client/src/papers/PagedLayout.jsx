@@ -32,6 +32,7 @@ export default function PagedLayout({
     top, blocks, twoCol, fontSizePt, lineHeight = 1.38, fontFamily, renderBlock, footer, layoutKey = '', autoFit = true, watermark = null,
     onOptionsOverflow = null,
     onProgress = null, // (shown, total): pages are put on screen a few at a time; printing waits until all are there
+    columnRule = false, // a thin line between the two columns
 }) {
     const measureRef = useRef(null);
     const [pages, setPages] = useState(null);
@@ -94,14 +95,15 @@ export default function PagedLayout({
         // the browser lay out the whole paper again for every question).
         if (onOptionsOverflow) {
             const tight = [];
-            // four in a line: an option whose text breaks onto a second line ("0.003 / 4 nm") goes two in a line instead
+            // an option whose text breaks onto a second line ("0.003 / 4 nm", "6.27 × / 10^7 J") gets a wider cell: four in a line
+            // become two, two become one
             const twoLines = fontSizePt * (96 / 72) * lineHeight * 1.7;
             root.querySelectorAll('.pq-opts[data-opts]').forEach(el => {
                 const cols = Number(el.getAttribute('data-cols')) || 1;
                 if (cols <= 1) return;
                 const opts = [...el.children];
                 const overflow = opts.some(o => o.scrollWidth > o.clientWidth + 1);
-                const wraps = cols >= 4 && opts.some(o => o.getBoundingClientRect().height > twoLines);
+                const wraps = opts.some(o => o.getBoundingClientRect().height > twoLines);
                 if (overflow || wraps) tight.push([el.getAttribute('data-opts'), cols >= 4 ? 2 : 1]);
             });
             if (tight.length) { onOptionsOverflow(tight); return; }
@@ -198,7 +200,7 @@ export default function PagedLayout({
                                     {bd.cols.map((col, ci) => (
                                         <div key={ci} style={{
                                             width: itemWidth, flexShrink: 0, boxSizing: 'content-box',
-                                            ...(ci === 1 ? { marginLeft: `${PAGE.gapMm / 2}mm`, paddingLeft: `${PAGE.gapMm / 2}mm`, borderLeft: '0.3mm solid #888' } : {}),
+                                            ...(ci === 1 ? { marginLeft: `${PAGE.gapMm / 2}mm`, paddingLeft: `${PAGE.gapMm / 2}mm`, borderLeft: columnRule ? '0.3mm solid #888' : '0.3mm solid transparent' } : {}),
                                         }}>
                                             {col.map((b, bIndex) => {
                                                 // a question taller than a whole page (a very long solution) is shrunk to fit instead of being cut off

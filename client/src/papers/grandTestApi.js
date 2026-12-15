@@ -6,8 +6,9 @@ import { qid } from './paperApi';
 
 const settingsKey = (id) => `grand-test-print:${id}`;
 
-export async function listGrandTests(fresh = false) {
-    const res = await api.get('/api/grand-tests/library', { params: fresh ? { fresh: 'true' } : {} });
+/** kind: 'gt' = grand tests, 'pyq' = previous-year papers (both come from the same read-only bank). */
+export async function listGrandTests(kind = 'gt', fresh = false) {
+    const res = await api.get('/api/grand-tests/library', { params: { kind, ...(fresh ? { fresh: 'true' } : {}) } });
     return Array.isArray(res.data?.papers) ? res.data.papers : [];
 }
 
@@ -44,17 +45,21 @@ export function missingText(p) {
     return `This paper has ${p.total} of the ${p.expectedTotal} questions of the ${p.exam} pattern (${p.missing.map(m => `${m.subject} ${m.have} of ${m.expected}`).join(', ')}). It is printed exactly as it is in the question bank.`;
 }
 
-/** Where the grand test list is for this user (inside the admin or the teacher dashboard). */
-export const grandTestsHome = (role) => (role === 'admin' ? '/admin/dashboard/grand-tests' : '/teacher/dashboard/grand-tests');
+/** Where the list is for this user (inside the admin or the teacher dashboard). */
+export const grandTestsHome = (role, kind = 'gt') => `/${role === 'admin' ? 'admin' : 'teacher'}/dashboard/${kind === 'pyq' ? 'previous-year-papers' : 'grand-tests'}`;
 
-/** What the print screen needs to show a grand test. */
-export function grandTestSource(role) {
+/** The print / analysis screens of a paper of this kind. */
+export const libraryPath = (kind, id, page = 'print', view = 'paper') =>
+    `/${kind === 'pyq' ? 'pyq' : 'grand-tests'}/${encodeURIComponent(id)}/${page}${page === 'print' && view && view !== 'paper' ? `?view=${view}` : ''}`;
+
+/** What the print screen needs to show a grand test or a previous-year paper. */
+export function grandTestSource(role, kind = 'gt') {
     return {
         load: (id) => loadGrandTest(id),
         save: async (id, settings) => { localStorage.setItem(settingsKey(id), JSON.stringify(settings)); },
-        back: () => grandTestsHome(role),
-        backLabel: 'Grand tests',
-        noSets: 'Grand test papers are printed in their original order.',
+        back: () => grandTestsHome(role, kind),
+        backLabel: kind === 'pyq' ? 'Previous year papers' : 'Grand tests',
+        noSets: kind === 'pyq' ? 'Previous year papers are printed in their original order.' : 'Grand test papers are printed in their original order.',
     };
 }
 

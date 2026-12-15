@@ -192,6 +192,13 @@ router.post('/chapter-distribution', [auth, checkRole(['admin', 'teacher'])], as
     }
 });
 
+// @route   GET /api/questions/repeat-rule
+// @desc    When a question may be used again in another paper (set by the admin on the System page)
+// @access  Teacher / Admin
+router.get('/repeat-rule', [auth, checkRole(['admin', 'teacher'])], async (req, res) => {
+    res.json(await require('../services/questionRepeat').getRule());
+});
+
 // @route   POST /api/questions/by-ids
 // @desc    The questions with these ids (the simple paper flow loads a paper's questions with this, and only the ones the
 //          screen does not have yet). Unknown ids are left out.
@@ -284,9 +291,19 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
             candidates = candidates.filter(q => wanted.has(String(q.chapter || '').toLowerCase()));
         }
 
+        // the college's repeat rule: questions used in another paper too recently (or ever, for "never") are left out
+        const repeat = require('../services/questionRepeat');
+        const rule = await repeat.getRule();
+        const blocked = await repeat.blockedIds([...new Set(candidates.map(q => String(q._id || q.id)))], { paperId: b.paperId || null, rule });
+        const beforeRule = candidates.length;
+        if (blocked.size) candidates = candidates.filter(q => !blocked.has(String(q._id || q.id)));
+        const leftOutByRule = beforeRule - candidates.length;
+
         const { canonicalizeChapter: canon } = require('../config/subjectDatabases');
         const result = pickQuestions({ candidates, count, numericalCount, chapters: chapters.map(c => canon(c)), excludeIds, excludeKeys, typeCounts, levelCounts });
         if (failed.length) result.warning = `Could not reach the question database for: ${[...new Set(failed)].join(', ')}. Please try again.`;
+        result.repeatRule = rule.days;
+        result.leftOutByRule = leftOutByRule;
         res.json(result);
     } catch (err) {
         console.error('[QUESTIONS AUTO-PICK] error:', err.message);

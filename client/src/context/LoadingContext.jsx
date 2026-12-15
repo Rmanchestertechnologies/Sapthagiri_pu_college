@@ -51,7 +51,7 @@ export const LoadingProvider = ({ children }) => {
                     >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#001f6d', animation: 'sap-bounce 0.6s infinite alternate' }} />
-                            <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#6366f1', animation: 'sap-bounce 0.6s infinite alternate 0.2s' }} />
+                            <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#8b2c26', animation: 'sap-bounce 0.6s infinite alternate 0.2s' }} />
                             <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#0284c7', animation: 'sap-bounce 0.6s infinite alternate 0.4s' }} />
                         </div>
                         <span style={{ fontSize: '12px', fontWeight: 800, color: '#001f6d', textTransform: 'uppercase', letterSpacing: '0.08em' }}>

@@ -29,7 +29,7 @@ export default function BridgeApp() {
     const getScoreColor = (correct, total) => {
         const pct = total > 0 ? (correct / total) * 100 : 0;
         if (pct >= 70) return '#10b981';
-        if (pct >= 40) return '#6366f1';
+        if (pct >= 40) return '#8b2c26';
         return '#ef4444';
     };
 
@@ -144,10 +144,10 @@ const styles = {
     fetchBtn: { background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 10, padding: '12px 24px', fontSize: 15, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' },
     error: { background: '#fef2f2', border: '1px solid #fca5a5', color: '#b91c1c', padding: '12px 16px', borderRadius: 8, marginBottom: 20, textAlign: 'center' },
     results: { background: '#fff', borderRadius: 16, border: '1px solid #e5e7eb', overflow: 'hidden' },
-    resultsHeader: { background: '#1e1b4b', color: '#fff', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+    resultsHeader: { background: '#2a0f0e', color: '#fff', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
     examTitle: { margin: 0, fontSize: 18, fontWeight: 700 },
     examMeta: { display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#94a3b8' },
-    typeBadge: { background: '#6366f1', color: '#000', borderRadius: 6, padding: '3px 10px', fontSize: 13, fontWeight: 700 },
+    typeBadge: { background: '#8b2c26', color: '#000', borderRadius: 6, padding: '3px 10px', fontSize: 13, fontWeight: 700 },
     tableWrap: { overflowX: 'auto' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 14 },
     thead: { background: '#f8fafc' },

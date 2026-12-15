@@ -80,7 +80,7 @@ export function ExamPrintView({ exam, templates, settings, setSettings, onBack }
                     <button style={styles.cancelBtn} onClick={onBack}>← Back to Exams</button>
                     <div style={{ display: 'flex', gap: 10 }}>
                         <button 
-                            style={{ ...styles.actionBtn, background: settings.showSettings ? '#4f46e5' : '#e5e7eb', color: settings.showSettings ? '#fff' : '#374151' }} 
+                            style={{ ...styles.actionBtn, background: settings.showSettings ? '#74211d' : '#e5e7eb', color: settings.showSettings ? '#fff' : '#374151' }} 
                             onClick={() => setSettings(s => ({ ...s, showSettings: !s.showSettings }))}
                         >
                             ⚙️ Print Settings

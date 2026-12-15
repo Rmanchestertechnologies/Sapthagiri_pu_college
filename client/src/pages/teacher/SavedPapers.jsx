@@ -11,7 +11,7 @@ import A4SolutionKey from '../../components/A4SolutionKey';
 
 /* ─── Inline styles ─── */
 const S = {
-    page: { fontFamily: "'Inter', 'DM Sans', system-ui, sans-serif" },
+    page: { fontFamily: '\"Times New Roman\", Times, serif' },
 
     summaryGrid: {
         display: 'grid',
@@ -40,7 +40,7 @@ const S = {
         fontSize: '32px',
         fontWeight: 900,
         color: '#001f6d',
-        fontFamily: "'Inter', sans-serif",
+        fontFamily: '\"Times New Roman\", Times, serif',
         lineHeight: 1.1,
     },
     summarySub: { fontSize: '12px', fontWeight: 600, color: '#94a3b8', marginTop: '6px' },
@@ -602,7 +602,7 @@ const SavedPapers = () => {
                                         flexDirection: 'column',
                                         justifyContent: 'space-between',
                                         gap: '12px',
-                                        borderLeft: '6px solid #6366f1',
+                                        borderLeft: '6px solid #8b2c26',
                                     }}
                                 >
                                     <div>

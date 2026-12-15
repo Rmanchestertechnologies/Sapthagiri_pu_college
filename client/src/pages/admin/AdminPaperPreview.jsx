@@ -273,7 +273,7 @@ const AdminPaperPreview = () => {
                     <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(214,184,120,0.28),transparent)]" />
                     <div className="relative min-w-0">
                         <div className="flex items-center gap-2 mb-3 flex-wrap">
-                            <span className="rounded-full bg-[#1e1b4b] text-[#e8d4a2] text-[10.5px] font-bold uppercase tracking-[0.14em] px-3 py-1">{selectedPaper.subject || 'Assessment'}</span>
+                            <span className="rounded-full bg-[#2a0f0e] text-[#e8d4a2] text-[10.5px] font-bold uppercase tracking-[0.14em] px-3 py-1">{selectedPaper.subject || 'Assessment'}</span>
                             <span className="rounded-full bg-indigo-50 text-indigo-700 text-[10.5px] font-bold uppercase tracking-[0.14em] px-3 py-1">{selectedPaper.questions?.length || 0} questions</span>
                             <span className={`inline-flex items-center gap-1.5 rounded-full text-[10.5px] font-bold uppercase tracking-[0.14em] px-3 py-1 ${
                                 (selectedPaper.status || 'Pending Approval') === 'Approved' ? 'bg-emerald-50 text-emerald-700'
@@ -282,7 +282,7 @@ const AdminPaperPreview = () => {
                                 {selectedPaper.status || 'Pending Approval'}
                             </span>
                         </div>
-                        <h2 className="font-display text-[26px] sm:text-[32px] leading-tight text-[#1e1b4b] tracking-tight break-words">{selectedPaper.title || 'Question Paper Preview'}</h2>
+                        <h2 className="font-display text-[26px] sm:text-[32px] leading-tight text-[#2a0f0e] tracking-tight break-words">{selectedPaper.title || 'Question Paper Preview'}</h2>
                     </div>
                     <div className="relative flex items-center gap-2 flex-wrap">
                         {(selectedPaper.status || 'Pending Approval') !== 'Approved' && (
@@ -294,7 +294,7 @@ const AdminPaperPreview = () => {
                                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-bold px-4 disabled:opacity-50 cursor-pointer"><XCircle size={16} /> Reject</button>
                         )}
                         <button onClick={() => navigate('/admin/dashboard')}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-[#1e1b4b] hover:border-slate-300 text-[13px] font-bold px-4 cursor-pointer"><ArrowLeft size={16} /> Back</button>
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-[#2a0f0e] hover:border-slate-300 text-[13px] font-bold px-4 cursor-pointer"><ArrowLeft size={16} /> Back</button>
                     </div>
                 </div>
 
@@ -317,7 +317,7 @@ const AdminPaperPreview = () => {
                             <SlidersHorizontal size={16} /> {showAlignment ? 'Hide layout tools' : 'Layout tools'}
                         </button>
                         <button onClick={handleDownloadAllSets}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#1e1b4b] hover:bg-[#312e81] text-white px-4 text-[13px] font-bold shadow-[0_12px_24px_-12px_rgba(30,27,75,0.8)] cursor-pointer transition"><Download size={16} className="text-[#d6b878]" /> Download Set {activeSet} (PDF)</button>
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2a0f0e] hover:bg-[#5f1c19] text-white px-4 text-[13px] font-bold shadow-[0_12px_24px_-12px_rgba(30,27,75,0.8)] cursor-pointer transition"><Download size={16} className="text-[#d6b878]" /> Download Set {activeSet} (PDF)</button>
                     </div>
                 </div>
 
@@ -326,7 +326,7 @@ const AdminPaperPreview = () => {
                     <div className="flex items-center gap-3 min-w-0">
                         <span className="w-10 h-10 shrink-0 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Timer size={19} /></span>
                         <div className="min-w-0">
-                            <h4 className="text-[14px] font-bold text-[#1e1b4b]">Duration and marks</h4>
+                            <h4 className="text-[14px] font-bold text-[#2a0f0e]">Duration and marks</h4>
                             <p className="text-xs text-slate-500 font-medium">Changes update the preview, headers, exports and answer key.</p>
                         </div>
                     </div>
@@ -335,24 +335,24 @@ const AdminPaperPreview = () => {
                             <span className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Duration</span>
                             <input type="text" value={editableDuration} placeholder="e.g. 80 Mins"
                                 onChange={(e) => { setEditableDuration(e.target.value); setSettings(s => ({ ...s, duration: e.target.value })); }}
-                                className="h-10 w-32 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#1e1b4b] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
+                                className="h-10 w-32 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#2a0f0e] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
                         </label>
                         <label className="block">
                             <span className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Max marks</span>
                             <input type="number" min="1" value={editableMarks} placeholder="e.g. 60"
                                 onChange={(e) => { const raw = e.target.value; setEditableMarks(raw); setSettings(s => ({ ...s, totalMarks: raw === '' ? '' : (parseInt(raw, 10) || 0) })); }}
                                 onBlur={() => { if (editableMarks === '' || isNaN(editableMarks) || Number(editableMarks) < 1) { setEditableMarks('70'); setSettings(s => ({ ...s, totalMarks: 70 })); } }}
-                                className="h-10 w-24 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#1e1b4b] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
+                                className="h-10 w-24 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#2a0f0e] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
                         </label>
                         <label className="block">
                             <span className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Start Q.#</span>
                             <input type="number" min="1" value={settings.startQNo !== undefined ? settings.startQNo : 1} placeholder="1"
                                 onChange={(e) => { const raw = e.target.value; setSettings(s => ({ ...s, startQNo: raw === '' ? '' : (parseInt(raw, 10) || 0) })); }}
                                 onBlur={() => { if (settings.startQNo === '' || isNaN(settings.startQNo) || Number(settings.startQNo) < 1) setSettings(s => ({ ...s, startQNo: 1 })); }}
-                                className="h-10 w-20 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#1e1b4b] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
+                                className="h-10 w-20 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#2a0f0e] outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
                         </label>
                         <button type="button" onClick={handleSaveHeaderDetails} disabled={savingHeader}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#1e1b4b] text-white hover:bg-[#312e81] px-4 text-[13px] font-bold disabled:opacity-50 cursor-pointer transition">
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2a0f0e] text-white hover:bg-[#5f1c19] px-4 text-[13px] font-bold disabled:opacity-50 cursor-pointer transition">
                             <Save size={15} className="text-[#d6b878]" /><span>{savingHeader ? 'Saving…' : 'Save'}</span>
                         </button>
                         {headerSavedNotice && (
@@ -368,7 +368,7 @@ const AdminPaperPreview = () => {
                         <div className="inline-flex items-center gap-1 rounded-2xl bg-slate-200/70 p-1">
                             {['P', 'Q', 'R', 'S'].map(setKey => (
                                 <button key={setKey} onClick={() => setActiveSet(setKey)} aria-pressed={activeSet === setKey}
-                                    className={`relative rounded-xl px-5 py-2 text-[13px] font-bold cursor-pointer ${activeSet === setKey ? 'text-[#1e1b4b]' : 'text-slate-500 hover:text-slate-700'}`}>
+                                    className={`relative rounded-xl px-5 py-2 text-[13px] font-bold cursor-pointer ${activeSet === setKey ? 'text-[#2a0f0e]' : 'text-slate-500 hover:text-slate-700'}`}>
                                     {activeSet === setKey && <motion.span layoutId="set-pill" transition={{ type: 'spring', stiffness: 420, damping: 32 }} className="absolute inset-0 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.12),0_0_0_1px_rgba(99,102,241,0.15)]" />}
                                     <span className="relative">Set {setKey}</span>
                                 </button>

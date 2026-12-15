@@ -15,7 +15,7 @@ import PrintSettingsPanel from './PrintSettingsPanel';
 import { buildPaperSet, setsUnavailableReason, printedCorrectIndices } from './paperSets';
 import { splitSolution } from './solutionParts';
 import {
-    FONTS, LINE_HEIGHTS, GAPS, defaultPrintSettings, normalizePrintSettings, startingSettings, optionMark, figureBeside, figureHeightMm,
+    FONTS, LINE_HEIGHTS, GAPS, defaultPrintSettings, normalizePrintSettings, startingSettings, optionMark, questionOptionLabels, figureBeside, figureHeightMm,
 } from './printSettings';
 
 const LAST_LOOK_KEY = 'paper-print-look'; // the look last used on this computer, the starting point for the next paper
@@ -55,13 +55,19 @@ function T({ v, opt = false }) {
  * A question's picture at a fixed height (upscaled when the file is small), narrower when a wide picture would not fit the
  * width. `overridePx` draws it smaller so its question fits the page.
  */
-function Figure({ src, number, heightMm, maxWidthMm, overridePx }) {
-    const [ratio, setRatio] = useState(0); // height / width of the picture file
+// height / width of each picture file, once loaded (shared, so the measuring copy and the page decide alike)
+const pictureRatio = new Map();
+// a picture wider than this (width / height) goes below the text even when pictures sit beside it: beside the text a
+// long reaction scheme or a wide graph would be squeezed into a narrow strip
+const WIDE_PICTURE = 1.8;
+
+function Figure({ src, number, heightMm, maxWidthMm, overridePx, onRatio }) {
+    const [ratio, setRatio] = useState(() => pictureRatio.get(src) || 0); // height / width of the picture file
     const mm = ratio > 0 ? Math.min(heightMm, maxWidthMm * ratio) : heightMm;
     const height = overridePx ? `${overridePx}px` : `${mm}mm`;
     return (
         <QuestionImage src={src} alt={`Figure for question ${number}`}
-            onLoad={e => { const im = e.currentTarget; if (im.naturalWidth > 0) setRatio(im.naturalHeight / im.naturalWidth); }}
+            onLoad={e => { const im = e.currentTarget; if (im.naturalWidth > 0) { const r = im.naturalHeight / im.naturalWidth; pictureRatio.set(src, r); setRatio(r); if (onRatio) onRatio(r); } }}
             style={{ height, width: 'auto', maxWidth: '100%', objectFit: 'contain', objectPosition: 'left center', display: 'block' }} />
     );
 }
@@ -71,6 +77,7 @@ function Figure({ src, number, heightMm, maxWidthMm, overridePx }) {
 // question continues in the next column. showContd: the tail says whose options they are (always in the measuring copy).
 const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, part, showContd }) {
     const m = buildQuestionPreview(q);
+    const [figRatio, setFigRatio] = useState(0); // the picture's shape once loaded (decides beside / below)
     const twoCol = ps.columns === 2;
     const planned = m ? optionColumns(m.options, twoCol, ps.optionsPerLine) : 1;
     // The plan above guesses widths from the text; a formula can print wider. The page layout checks every question's
@@ -78,12 +85,14 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
     const cols = fitCols ? Math.min(planned, fitCols) : planned;
     if (!m) return null;
     const correctIdx = m.options.findIndex(o => o.correct);
-    const beside = figureBeside(ps) && Boolean(m.diagramUrl);
+    // beside the text only when the picture is not a wide one (its shape is known once it has loaded)
+    const shape = m.diagramUrl ? (pictureRatio.get(m.diagramUrl) || figRatio) : 0;
+    const beside = figureBeside(ps) && Boolean(m.diagramUrl) && shape > 0 && 1 / shape <= WIDE_PICTURE;
     const [padTop, padBottom] = GAPS[ps.gap] || GAPS.normal;
     const bodyWidthMm = colWidthMm - 9; // number column
     const figure = m.diagramUrl && (
         <div className={`pq-fig${beside ? ' side' : ''}`} style={beside ? { maxWidth: `${bodyWidthMm * 0.45}mm` } : undefined}>
-            <Figure src={m.diagramUrl} number={number} heightMm={figureHeightMm(ps)} maxWidthMm={beside ? bodyWidthMm * 0.45 : bodyWidthMm} overridePx={figPx} />
+            <Figure src={m.diagramUrl} number={number} heightMm={figureHeightMm(ps)} maxWidthMm={beside ? bodyWidthMm * 0.45 : bodyWidthMm} overridePx={figPx} onRatio={setFigRatio} />
         </div>
     );
     const main = (
@@ -139,7 +148,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                         <div className="pq-opts" data-opts={qid(q)} data-cols={cols} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
                                 <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''}`}>
-                                    <span className="pq-ol">{optionMark(ps.labels, i)}</span>
+                                    <span className="pq-ol">{optionMark(questionOptionLabels(m, ps.labels), i)}</span>
                                     <span className="pq-ot"><T v={o.text} opt /></span>
                                 </div>
                             ))}
@@ -192,7 +201,9 @@ function answerOf(q, labels) {
     if (!m) return '—';
     if (m.options.length === 0) return m.answerText || '—';
     const idx = printedCorrectIndices(q); // the same positions the set's OMR key checks (tests/paperSets.test.mjs)
-    return idx.length ? idx.map(i => optionMark(labels, i).replace(/[()]/g, '')).join(', ') : (m.answerText || '—');
+    // the key uses the same labels as the question's printed options (see questionOptionLabels)
+    const own = questionOptionLabels(m, labels);
+    return idx.length ? idx.map(i => optionMark(own, i).replace(/[()]/g, '')).join(', ') : (m.answerText || '—');
 }
 
 const PRINT_CSS = `
@@ -220,6 +231,8 @@ const PRINT_CSS = `
 .pq-opt { display: flex; gap: 1.4mm; align-items: baseline; min-width: 0; }
 .pq-ol { flex-shrink: 0; font-weight: 600; min-width: 6.5mm; }
 .pq-ot { min-width: 0; overflow-wrap: anywhere; }
+.pq-ot img { height: auto !important; max-height: 24mm !important; min-height: 12mm !important; max-width: 100% !important; width: auto !important; }
+.pq-ot .resizable-diagram-wrap { display: inline-block !important; margin: 0.5mm 0 !important; }
 .pq-correct .pq-ol, .pq-correct .pq-ot { font-weight: 700; text-decoration: underline; }
 .pq-num { margin-top: 1mm; }
 .pq-blank { display: inline-block; width: 30mm; border-bottom: 0.3mm solid #000; }
@@ -242,6 +255,8 @@ const PRINT_CSS = `
   .sheet-page { width: 188mm !important; height: 270mm !important; break-after: page; page-break-after: always; content-visibility: visible !important; }
   .sheet-page:last-child { break-after: auto; page-break-after: auto; }
   .sheet-foot { left: 0 !important; right: 0 !important; bottom: 0 !important; }
+  /* notes such as "(Question 12 continued)" help on screen only; the printed paper carries nothing extra */
+  .pq-contd { display: none !important; }
   /* the invisible measuring copy must not add blank pages at the end */
   .pl-measure { height: 0 !important; overflow: hidden !important; }
 }
@@ -492,6 +507,7 @@ export default function PrintPaper({ source = null }) {
                             fontFamily={fontCss}
                             renderBlock={renderBlock}
                             onOptionsOverflow={onOptionsOverflow}
+                            columnRule={Boolean(ps.columnRule)}
                             onProgress={(shown, totalPages) => setProgress({ shown, total: totalPages })}
                             layoutKey={layoutKey}
                             autoFit={ps.autoFit}

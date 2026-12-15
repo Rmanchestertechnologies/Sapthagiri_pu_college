@@ -16,12 +16,14 @@ async function handlePaperFinalization(paper, user, exam = null, { notify = true
         const qList = Array.isArray(paper.questions) ? paper.questions : [];
         if (qList.length > 0) {
             const examTitle = exam ? exam.title : (paper.title || 'Question Paper');
-            const examDate = (exam && exam.examDate) ? new Date(exam.examDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+            // the paper's own exam date (papers of the simple flow keep it in metadata.simple), else the commissioned exam's, else today
+            const ownDate = paper.metadata && paper.metadata.simple && /^\d{4}-\d{2}-\d{2}/.test(String(paper.metadata.simple.examDate || '')) ? String(paper.metadata.simple.examDate).slice(0, 10) : '';
+            const examDate = ownDate || ((exam && exam.examDate) ? new Date(exam.examDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
             await supabaseQuestions.recordQuestionUsage(
                 qList,
                 String(paper._id || paper.id),
                 user.id,
-                user.name || 'Faculty',
+                user.name || (user.role === 'admin' ? 'Admin' : 'Faculty'),
                 examTitle,
                 examDate
             );

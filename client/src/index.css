@@ -1,31 +1,39 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 @import "./ui/theme.css";
 
-
-
 @theme {
-  /* SAPTHAGIRI PU COLLEGE COLOR THEME */
-  --color-primary: #1e1b4b;       /* Deep indigo ink */
-  --color-primary-hover: #13113a; /* Darker ink */
-  
-  --color-secondary: #6366f1;       /* Indigo accent */
-  --color-secondary-hover: #4f46e5; /* Deep indigo accent */
-  
-  --color-accent: #e2e8f0;          /* Clean Slate */
-  --color-background: #f8fafc;      /* Light Crisp Gray Background */
-  --color-surface: #ffffff;         /* Pure White Surface */
+  /* SAPTHAGIRI PU COLLEGE COLOUR THEME: deep maroon, near-black and gold, in the style the college chose */
+  --color-primary: #2a0f0e;         /* maroon-black ink */
+  --color-primary-hover: #170707;
 
-  --color-navy: #1e1b4b;
-  --color-gold: #a5b4fc;
+  --color-secondary: #8b2c26;       /* maroon */
+  --color-secondary-hover: #74211d;
+
+  --color-accent: #eee6e3;
+  --color-background: #faf7f5;      /* warm off-white */
+  --color-surface: #ffffff;
+
+  --color-navy: #2a0f0e;
+  --color-gold: #d4a537;
   --color-slate: #0f172a;
 
-  /* UNIVERSAL TYPOGRAPHY */
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  /* The indigo, violet and blue shades used across the screens are the maroon scale, so every button, highlight and
+     badge follows the theme without editing each screen. Gold highlights use the amber scale as before. */
+  --color-indigo-50: #fbf4f3;  --color-indigo-100: #f6e4e2; --color-indigo-200: #ecc6c2; --color-indigo-300: #dc9b95;
+  --color-indigo-400: #c46a62; --color-indigo-500: #a8443c; --color-indigo-600: #8b2c26; --color-indigo-700: #74211d;
+  --color-indigo-800: #5f1c19; --color-indigo-900: #4a1715; --color-indigo-950: #2a0b0a;
+  --color-violet-50: #fbf4f3;  --color-violet-100: #f6e4e2; --color-violet-200: #ecc6c2; --color-violet-300: #dc9b95;
+  --color-violet-400: #c46a62; --color-violet-500: #a8443c; --color-violet-600: #8b2c26; --color-violet-700: #74211d;
+  --color-violet-800: #5f1c19; --color-violet-900: #4a1715; --color-violet-950: #2a0b0a;
+  --color-blue-50: #fbf4f3;    --color-blue-100: #f6e4e2;   --color-blue-200: #ecc6c2;   --color-blue-300: #dc9b95;
+  --color-blue-400: #c46a62;   --color-blue-500: #a8443c;   --color-blue-600: #8b2c26;   --color-blue-700: #74211d;
+  --color-blue-800: #5f1c19;   --color-blue-900: #4a1715;   --color-blue-950: #2a0b0a;
+
+  /* UNIVERSAL TYPOGRAPHY: Times New Roman on every screen, as on the printed papers */
+  --font-sans: "Times New Roman", Times, serif;
 }
+
 
 body {
   font-family: var(--font-sans);

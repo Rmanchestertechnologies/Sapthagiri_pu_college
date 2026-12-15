@@ -209,13 +209,13 @@ export default function StudentLabPortal() {
     };
 
     return (
-        <div className="min-h-screen bg-[#071328] text-white flex flex-col font-sans select-none relative overflow-x-hidden">
+        <div className="min-h-screen bg-[#160606] text-white flex flex-col font-sans select-none relative overflow-x-hidden">
             {/* Background ambient glow */}
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-amber-500/10 blur-[130px] pointer-events-none rounded-full" />
             <div className="absolute bottom-0 right-0 w-[500px] h-[300px] bg-sky-500/10 blur-[140px] pointer-events-none rounded-full" />
 
             {/* ── Top Header Navigation Bar ── */}
-            <header className="border-b border-slate-800/80 bg-[#091834]/80 backdrop-blur-md sticky top-0 z-40 px-6 py-3.5">
+            <header className="border-b border-slate-800/80 bg-[#1c0807]/80 backdrop-blur-md sticky top-0 z-40 px-6 py-3.5">
                 <div className="max-w-6xl mx-auto flex items-center justify-between">
                     <div className="flex items-center gap-3.5">
                         <div className="w-12 h-12 rounded-xl bg-white p-1 flex items-center justify-center shadow-lg border border-amber-400/30">
@@ -263,7 +263,7 @@ export default function StudentLabPortal() {
                 {/* ── STEP 1: Student Not Registered in this terminal session ── */}
                 {!isLoggedIn ? (
                     <div className="max-w-md w-full mx-auto my-auto py-8">
-                        <div className="bg-[#0e2142]/90 border border-slate-700/80 rounded-2xl p-7 shadow-2xl backdrop-blur-xl relative overflow-hidden">
+                        <div className="bg-[#2a0f0e]/90 border border-slate-700/80 rounded-2xl p-7 shadow-2xl backdrop-blur-xl relative overflow-hidden">
                             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600" />
 
                             <div className="text-center mb-6">
@@ -286,7 +286,7 @@ export default function StudentLabPortal() {
                                         placeholder="Enter your enrollment number"
                                         value={regNo}
                                         onChange={(e) => setRegNo(e.target.value.trim().toUpperCase())}
-                                        className="w-full px-4 py-3 rounded-xl bg-[#071328] border border-slate-700 text-white placeholder-slate-600 font-mono font-semibold focus:outline-none focus:border-amber-400 transition"
+                                        className="w-full px-4 py-3 rounded-xl bg-[#160606] border border-slate-700 text-white placeholder-slate-600 font-mono font-semibold focus:outline-none focus:border-amber-400 transition"
                                     />
                                     <p className="text-[11px] text-slate-400 mt-1.5">
                                         Enter your official Student Enrollment Number from college register.
@@ -311,7 +311,7 @@ export default function StudentLabPortal() {
                     /* ── STEP 2: Candidate Verified — Display Scheduled Online Exams ── */
                     <div className="space-y-6 animate-fade-in">
                         {/* Student Info Ribbon */}
-                        <div className="bg-[#0e2142]/90 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
+                        <div className="bg-[#2a0f0e]/90 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
                             <div className="flex items-center gap-3.5">
                                 <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-xl font-bold">
                                     👨‍🎓
@@ -376,7 +376,7 @@ export default function StudentLabPortal() {
                             </div>
                         ) : visibleExams.length === 0 ? (
                             /* No exams visible yet */
-                            <div className="bg-[#0e2142]/50 border border-slate-800 rounded-2xl p-12 text-center">
+                            <div className="bg-[#2a0f0e]/50 border border-slate-800 rounded-2xl p-12 text-center">
                                 <div className="w-16 h-16 rounded-2xl bg-slate-800/80 mx-auto flex items-center justify-center text-3xl mb-4 border border-slate-700">
                                     ⏳
                                 </div>
@@ -407,10 +407,10 @@ export default function StudentLabPortal() {
                                             key={exam._id || exam.id}
                                             className={`rounded-2xl border p-6 flex flex-col justify-between transition relative overflow-hidden backdrop-blur-md ${
                                                 isLive
-                                                    ? 'bg-[#0a273b]/80 border-emerald-500/50 shadow-xl shadow-emerald-950/40 ring-1 ring-emerald-500/30'
+                                                    ? 'bg-[#2a0f0e]/80 border-emerald-500/50 shadow-xl shadow-emerald-950/40 ring-1 ring-emerald-500/30'
                                                     : isWaiting
                                                     ? 'bg-[#29121a]/80 border-rose-500/50 shadow-xl shadow-rose-950/30 ring-1 ring-rose-500/30'
-                                                    : 'bg-[#0e2142]/60 border-slate-800 opacity-60'
+                                                    : 'bg-[#2a0f0e]/60 border-slate-800 opacity-60'
                                             }`}
                                         >
                                             {/* Top Status Badge with Pulsing Dot */}
@@ -499,7 +499,7 @@ export default function StudentLabPortal() {
             </main>
 
             {/* Footer */}
-            <footer className="border-t border-slate-800/80 bg-[#071328]/90 py-4 px-6 text-center text-xs text-slate-500">
+            <footer className="border-t border-slate-800/80 bg-[#160606]/90 py-4 px-6 text-center text-xs text-slate-500">
                 Sapthagiri Pre University College, Davanagere • Autonomous Examination Terminal
             </footer>
         </div>

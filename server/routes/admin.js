@@ -18,6 +18,20 @@ router.get('/', [auth, checkRole(['admin'])], async (req, res) => {
 });
 
 // ───────────────────────────────────────
+// @route   GET/PUT /api/admin/question-repeat
+// @desc    When a question may be used again in another paper: { days: 'any' | 30 | 60 | 90 | 120 | 'never' }
+router.get('/question-repeat', [auth, checkRole(['admin'])], async (req, res) => {
+    res.json(await require('../services/questionRepeat').getRule({ force: true }));
+});
+router.put('/question-repeat', [auth, checkRole(['admin'])], async (req, res) => {
+    try {
+        res.json(await require('../services/questionRepeat').setRule(req.body && req.body.days));
+    } catch (err) {
+        console.error('[QUESTION REPEAT]', err.message);
+        res.status(500).json({ msg: 'Could not save the setting. Please try again.' });
+    }
+});
+
 // @route   GET/PUT /api/admin/maintenance
 // @desc    Read / switch maintenance mode ("updates going on" screen for everyone except admins)
 // @access  Admin

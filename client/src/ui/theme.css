@@ -4,15 +4,15 @@
  */
 
 :root {
-  --ink: #1e1b4b;
-  --ink-2: #312e81;
-  --saffron: #6366f1;
-  --canvas: #f6f7fb;
+  --ink: #2a0f0e;
+  --ink-2: #5f1c19;
+  --saffron: #8b2c26;
+  --canvas: #faf7f5;
   --hairline: rgba(15, 23, 42, 0.08);
   --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
   --shadow-2: 0 4px 14px -4px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.04);
-  --shadow-3: 0 18px 40px -14px rgba(30, 27, 75, 0.28), 0 6px 14px -6px rgba(15, 23, 42, 0.12);
-  --display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --shadow-3: 0 18px 40px -14px rgba(42, 15, 14, 0.28), 0 6px 14px -6px rgba(15, 23, 42, 0.12);
+  --display: "Times New Roman", Times, serif;
 }
 
 /* soft canvas: warm light with two faint colour washes, fixed so it does not scroll with the page */
@@ -66,7 +66,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 /* reusable pieces for new code */
 .glass { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%); border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: var(--shadow-2); }
-.glass-dark { background: rgba(30, 27, 75, 0.78); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%); border: 1px solid rgba(255, 255, 255, 0.08); }
+.glass-dark { background: rgba(42, 15, 14, 0.78); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%); border: 1px solid rgba(255, 255, 255, 0.08); }
 .surface { background: #fff; border: 1px solid var(--hairline); border-radius: 22px; box-shadow: var(--shadow-1); }
 .eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--saffron); }
 
@@ -103,8 +103,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 /* primary buttons: navy + gold become a gradient with a soft lift on hover */
 .app-surface button.bg-navy.text-gold:not(.a4-print-document *, :disabled),
 .app-surface a.bg-navy.text-gold:not(.a4-print-document *) {
-  background-image: linear-gradient(90deg, #1e1b4b, #312e81);
-  box-shadow: 0 10px 22px -12px rgba(30, 27, 75, 0.6);
+  background-image: linear-gradient(90deg, #2a0f0e, #5f1c19);
+  box-shadow: 0 10px 22px -12px rgba(42, 15, 14, 0.6);
 }
 .app-surface button.bg-navy.text-gold:not(.a4-print-document *, :disabled):hover { transform: translateY(-1px); }
 .app-surface button.bg-gold.text-navy:not(.a4-print-document *, :disabled) { box-shadow: 0 10px 22px -12px rgba(99, 102, 241, 0.7); }
@@ -144,15 +144,15 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 /* ───── page header actions (PageShell): existing buttons in a compact, calm style ───── */
 .page-hero-actions button {
-  background: #fff !important; color: #1e1b4b !important; border: 1px solid #e2e8f0 !important; border-radius: 12px !important;
+  background: #fff !important; color: #2a0f0e !important; border: 1px solid #e2e8f0 !important; border-radius: 12px !important;
   padding: 0 16px !important; height: 40px; font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important;
   text-transform: none !important; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important; background-image: none !important; transform: none;
 }
 .page-hero-actions button:hover:not(:disabled) { border-color: #cbd5e1 !important; box-shadow: 0 4px 10px -4px rgba(15, 23, 42, 0.15) !important; }
 .page-hero-actions button:first-child, .page-hero-actions > div > button:first-child {
-  background: #1e1b4b !important; color: #fff !important; border-color: #1e1b4b !important;
+  background: #2a0f0e !important; color: #fff !important; border-color: #2a0f0e !important;
 }
-.page-hero-actions button:first-child:hover:not(:disabled) { background: #312e81 !important; }
+.page-hero-actions button:first-child:hover:not(:disabled) { background: #5f1c19 !important; }
 
 
 /* ───────────── Contrast pass (WCAG AA) ─────────────
@@ -170,16 +170,16 @@ button:not(:disabled):active { transform: scale(0.97); }
 .app-surface .bg-emerald-500:not(.a4-print-document *), .app-surface .bg-emerald-600:not(.a4-print-document *) { background-color: #047857; }
 .app-surface .bg-emerald-600:hover:not(.a4-print-document *), .app-surface .hover\:bg-emerald-700:hover:not(.a4-print-document *) { background-color: #065f46; }
 .app-surface .bg-red-500:not(.a4-print-document *):not(.rounded-full), .app-surface .bg-red-600:not(.a4-print-document *):not(.rounded-full) { background-color: #b91c1c; }
-.app-surface .bg-blue-600:not(.a4-print-document *), .app-surface .bg-indigo-600:not(.a4-print-document *) { background-color: #1d4ed8; }
+.app-surface .bg-blue-600:not(.a4-print-document *), .app-surface .bg-indigo-600:not(.a4-print-document *) { background-color: #8b2c26; }
 
 /* muted text on the dark panels (sidebar, wizard card, banners) */
 .app-surface .text-white\/30, .app-surface .text-white\/35, .app-surface .text-white\/40, .app-surface .text-white\/45 { color: rgba(255, 255, 255, 0.66); }
 .app-surface .text-white\/50, .app-surface .text-white\/55 { color: rgba(255, 255, 255, 0.74); }
 .app-surface .text-white\/60, .app-surface .text-white\/65 { color: rgba(255, 255, 255, 0.8); }
 
-/* eyebrow labels: indigo on light, pale indigo on dark */
-.eyebrow { color: #4f46e5; }
-.text-white .eyebrow, .bg-\[\#0c0b2c\] .eyebrow, .eyebrow-dark { color: #c7d2fe; }
+/* eyebrow labels: maroon on light, gold on dark */
+.eyebrow { color: #74211d; }
+.text-white .eyebrow, .bg-\[\#120505\] .eyebrow, .eyebrow-dark { color: #e0b84c; }
 
 /* readable minimum sizes for the smallest labels */
 .app-surface .text-\[11px\]:not(.a4-print-document *, .a4-engine-wrapper *) { font-size: 12px; }
@@ -187,7 +187,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .app-surface .text-\[9px\]:not(.a4-print-document *, .a4-engine-wrapper *), .app-surface .text-\[8px\]:not(.a4-print-document *, .a4-engine-wrapper *) { font-size: 10.5px; }
 
 /* a touch more definition for card edges and the page canvas */
-:root { --hairline: rgba(15, 23, 42, 0.11); --canvas: #f6f4ef; }
+:root { --hairline: rgba(42, 15, 14, 0.11); --canvas: #faf7f5; }
 
 /* the older pages tint text with a slash-opacity of the brand colours (text-slate/40, text-navy/40): lift them to readable greys */
 .app-surface .text-slate\/20, .app-surface .text-slate\/30, .app-surface .text-slate\/40, .app-surface .text-slate\/50,
@@ -196,7 +196,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .app-surface .bg-white .text-gold\/70, .app-surface .bg-gray-50 .text-gold\/70 { color: #b45309; }
 
 /* the pale accent token reads on dark surfaces; on white and light-grey cards the same names use the deeper indigo */
-.app-surface .bg-white .text-gold:not(.bg-navy, [class*="bg-[#"], button), .app-surface .bg-gray-50 .text-gold:not(.bg-navy, button), .app-surface .bg-slate-50 .text-gold:not(.bg-navy, button), .app-surface .surface .text-gold:not(.bg-navy, button), .app-surface .bg-surface .text-gold:not(.bg-navy, button) { color: #4f46e5; }
+.app-surface .bg-white .text-gold:not(.bg-navy, [class*="bg-[#"], button), .app-surface .bg-gray-50 .text-gold:not(.bg-navy, button), .app-surface .bg-slate-50 .text-gold:not(.bg-navy, button), .app-surface .surface .text-gold:not(.bg-navy, button), .app-surface .bg-surface .text-gold:not(.bg-navy, button) { color: #74211d; }
 
 /* ───── dialogs: one modern frame for every older modal ───── */
 .app-surface .fixed.inset-0 > div[class*="rounded-[2.5rem]"], .app-surface .fixed.inset-0 > div[class*="rounded-3xl"][class*="bg-white"] {
@@ -215,11 +215,12 @@ html { scroll-padding-top: 5.5rem; }
 :root {
   --champagne: #d6b878;
   --champagne-deep: #a8843f;
-  --display-serif: 'Fraunces', 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --display-serif: "Times New Roman", Times, serif;
   --ivory: #f6f4ef;
-  --shadow-luxe: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 48px -28px rgba(30, 27, 75, 0.35), 0 8px 18px -10px rgba(60, 45, 20, 0.12);
+  --shadow-luxe: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 48px -28px rgba(42, 15, 14, 0.35), 0 8px 18px -10px rgba(60, 45, 20, 0.12);
 }
-.font-display { font-family: var(--display-serif); font-optical-sizing: auto; letter-spacing: -0.02em; font-weight: 600; }
+/* headings: the same bold modern sans as the rest of the app (the theme the college chose) */
+.font-display { font-family: var(--display); letter-spacing: -0.025em; font-weight: 800; }
 
 /* warm paper-like canvas with a champagne glow and a faint indigo shadow */
 body {
@@ -236,14 +237,14 @@ body {
 .surface:hover { border-color: rgba(168, 132, 63, 0.35); }
 
 /* primary dark buttons get a sheen and an inner highlight - they feel like a physical key */
-button[class*="bg-[#1e1b4b]"]:not(:disabled), a[class*="bg-[#1e1b4b]"], button.bg-indigo-600:not(:disabled), a.bg-indigo-600 {
+button[class*="bg-[#2a0f0e]"]:not(:disabled), a[class*="bg-[#2a0f0e]"], button.bg-indigo-600:not(:disabled), a.bg-indigo-600 {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 46%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 12px 24px -14px rgba(30, 27, 75, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 12px 24px -14px rgba(42, 15, 14, 0.7);
 }
-button.bg-indigo-600:not(:disabled):hover, button[class*="bg-[#1e1b4b]"]:not(:disabled):hover { transform: translateY(-1px); }
+button.bg-indigo-600:not(:disabled):hover, button[class*="bg-[#2a0f0e]"]:not(:disabled):hover { transform: translateY(-1px); }
 
 /* a hairline of champagne under the portal bar */
-header.glass { box-shadow: 0 1px 0 rgba(214, 184, 120, 0.45), 0 10px 24px -16px rgba(30, 27, 75, 0.3) !important; }
+header.glass { box-shadow: 0 1px 0 rgba(214, 184, 120, 0.45), 0 10px 24px -16px rgba(42, 15, 14, 0.3) !important; }
 
 /* selection and focus pick up the champagne */
 ::selection { background: rgba(214, 184, 120, 0.45); }

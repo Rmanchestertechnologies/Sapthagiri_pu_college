@@ -173,3 +173,20 @@ describe('question mapper: duplicate options', () => {
         expect(q.keyProblem).toBe('DUPLICATE_OPTIONS');
     });
 });
+
+describe('question mapper: assertion-reason uploaded with the instruction as "Assertion"', () => {
+    const ar = { ...base, q_type: 'assertion_reason', opt_a: 'Both (A) and (R) are true and (R) is the correct explanation of (A)', opt_b: 'Both (A) and (R) are true but (R) is not the correct explanation of (A)', opt_c: '(A) is true but (R) is false', opt_d: '(A) is false but (R) is true', correct_option: 'C' };
+    test('the real reason missing: the real assertion is shown and the question is marked', () => {
+        const q = mapSupabaseToQuestion({ ...ar, question: 'Assertion: Given below are two statements: one is labelled as Assertion A and the other is labelled as Reason R\nReason: Assertion A : If the average kinetic energy of two gases is the same, their temperatures are the same.' });
+        expect(q.assertion).toMatch(/^If the average kinetic energy/);
+        expect(q.reason).toBe('');
+        expect(q.keyProblem).toBe('AR_INCOMPLETE');
+        expect(q.questionText).toMatch(/^Given below are two statements/);
+    });
+    test('both parts present after the instruction: both are recovered', () => {
+        const q = mapSupabaseToQuestion({ ...ar, question: 'Assertion: Given below are two statements: one is labelled as Assertion A and the other is labelled as Reason R\nReason: Assertion A : Ice floats on water. Reason R : Ice is less dense than water.' });
+        expect(q.assertion).toBe('Ice floats on water.');
+        expect(q.reason).toBe('Ice is less dense than water.');
+        expect(q.keyProblem).toBeNull();
+    });
+});

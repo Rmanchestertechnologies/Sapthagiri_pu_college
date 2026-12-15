@@ -29,6 +29,7 @@ export function defaultPrintSettings(kind) {
         figureSize: 'medium',
         autoFit: true,
         splitQuestions: true, // a long question may continue in the next column (no big gaps)
+        columnRule: false, // thin line between the two columns
         font: 'times',
         fontSize: 11.5,
         lineHeight: 'normal',
@@ -63,6 +64,7 @@ export function normalizePrintSettings(raw, kind) {
         figureSize: pick(s.figureSize, Object.keys(FIGURE_SIZES), d.figureSize),
         autoFit: s.autoFit === undefined ? d.autoFit : Boolean(s.autoFit),
         splitQuestions: s.splitQuestions === undefined ? d.splitQuestions : Boolean(s.splitQuestions),
+        columnRule: Boolean(s.columnRule),
         font: pick(s.font, FONTS.map(f => f.key), d.font),
         fontSize: Math.round(num(s.fontSize, 9, 16, d.fontSize) * 2) / 2,
         lineHeight: pick(s.lineHeight, Object.keys(LINE_HEIGHTS), d.lineHeight),
@@ -109,4 +111,26 @@ export function startingSettings(kind, saved, lastUsed) {
     // option labels follow the exam (JEE lettered, others numbered) unless chosen on this paper
     delete look.labels;
     return normalizePrintSettings({ ...defaultPrintSettings(kind), ...look }, kind);
+}
+
+/**
+ * The option labels for one question: the paper's labels, unless the question already uses them for its own statements or
+ * match rows ("(A) A and B only" or "(1) A-(2), B-(1)" would be confusing). Then the first style it does not use.
+ * m: the question's preview model (statements, columns).
+ */
+export function questionOptionLabels(m, paperLabels) {
+    if (!m) return paperLabels;
+    const style = (label) => {
+        const l = String(label || '').replace(/[()\s.:]/g, '');
+        if (/^[A-H]$/.test(l)) return 'letter';
+        if (/^[a-h]$/.test(l)) return 'small';
+        if (/^\d+$/.test(l)) return 'number';
+        return null;
+    };
+    const used = new Set([
+        ...(m.statements || []).map(s => style(s.label)),
+        ...(m.columns ? [...(m.columns.left || []), ...(m.columns.right || [])].map(c => style(c.label)) : []),
+    ].filter(Boolean));
+    if (!used.has(paperLabels)) return paperLabels;
+    return ['number', 'letter', 'small'].find(x => !used.has(x)) || paperLabels;
 }

@@ -618,10 +618,10 @@ export default function Scorecard() {
                                                         {rankIdx === 0 ? '🥇' : rankIdx === 1 ? '🥈' : rankIdx === 2 ? '🥉' : rankIdx + 1}
                                                     </td>
                                                     <td style={styles.leaderboardTd}>
-                                                        {student.studentName} {isCurrentUser && <span style={{ color: '#4f46e5', fontSize: 11 }}>(You)</span>}
+                                                        {student.studentName} {isCurrentUser && <span style={{ color: '#74211d', fontSize: 11 }}>(You)</span>}
                                                     </td>
                                                     <td style={styles.leaderboardTd}>{student.rollNumber || '—'}</td>
-                                                    <td style={{ ...styles.leaderboardTd, color: '#4f46e5', fontWeight: 'bold' }}>{student.score}</td>
+                                                    <td style={{ ...styles.leaderboardTd, color: '#74211d', fontWeight: 'bold' }}>{student.score}</td>
                                                     <td style={styles.leaderboardTd}>{accuracy}% accuracy</td>
                                                     <td style={{ ...styles.leaderboardTd, fontSize: 12, color: '#6b7280' }}>
                                                         ✅ {student.correct} | ❌ {student.incorrect} | ⏳ {student.unattempted} skipped
@@ -710,8 +710,8 @@ const styles = {
     markedTag: { fontSize: 12, color: '#8b5cf6', marginTop: 10 },
     center: { display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif', color: '#6b7280' },
     solutionBtn: {
-        background: '#e0e7ff',
-        color: '#4338ca',
+        background: '#f6e4e2',
+        color: '#5f1c19',
         border: 'none',
         borderRadius: 8,
         padding: '8px 14px',
@@ -726,7 +726,7 @@ const styles = {
     },
     solutionBox: {
         background: '#f5f7ff',
-        border: '1px solid #c7d2fe',
+        border: '1px solid #ecc6c2',
         borderRadius: 10,
         padding: '14px 16px',
         marginTop: 10,
@@ -736,13 +736,13 @@ const styles = {
         margin: '0 0 8px 0',
         fontSize: 13,
         fontWeight: 800,
-        color: '#312e81',
+        color: '#5f1c19',
         textTransform: 'uppercase',
         letterSpacing: '0.05em'
     },
     solutionContent: {
         fontSize: 13,
-        color: '#1e1b4b',
+        color: '#2a0f0e',
         lineHeight: 1.6
     },
     timeBadge: {

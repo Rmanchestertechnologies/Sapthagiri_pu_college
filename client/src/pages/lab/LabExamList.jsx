@@ -312,7 +312,7 @@ function ExamCard({ exam, status, index, mounted, onStart }) {
 
             <div style={s.cardHeader}>
                 <div style={s.cardHeaderLeft}>
-                    <span style={{ ...s.examTypeTag, background: '#eef2ff', color: '#3730a3' }}>
+                    <span style={{ ...s.examTypeTag, background: '#fbf4f3', color: '#4a1715' }}>
                         {exam.examType || 'Examination'}
                     </span>
                     <span style={{ ...s.statusBadge, background: st.bg, color: st.color }}>
@@ -414,7 +414,7 @@ function EmptyState({ mounted }) {
 }
 
 const s = {
-    page: { minHeight: '100vh', background: '#f4f6fa', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" },
+    page: { minHeight: '100vh', background: '#f4f6fa', fontFamily: '\"Times New Roman\", Times, serif' },
     topbar: { background: '#001f6d', color: '#fff', borderBottom: '2px solid #c5a059', position: 'sticky', top: 0, zIndex: 50 },
     topbarInner: { maxWidth: 1280, margin: '0 auto', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
     brand: { display: 'flex', alignItems: 'center', gap: 12 },

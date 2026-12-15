@@ -8,11 +8,14 @@ import { Wand2, Search, Plus, Repeat2, Trash2, ArrowUp, ArrowDown, Save, Check, 
 import api from '../api';
 import QuestionPreviewCard from '../components/question/QuestionPreviewCard';
 import { loadExam, saveSubject, errorText, questionKey, qid, isNumericalQ, rememberQuestions } from './paperApi';
-import { TopBar, Btn, Loading, ErrorBox } from './ui';
+import { TopBar, Btn, Loading, ErrorBox, fmtDate } from './ui';
 import SwapDialog from './SwapDialog';
 import Badges from './Badges';
 import { EXAM_TYPES, QUESTION_TYPES, DIFFICULTY_LEVELS, typeKeyOf, levelKeyOf, typeLabel } from './examTypes';
 import MixPanel from './MixPanel';
+import UsedMark from './UsedMark';
+import { repeatBlock } from './repeatRule';
+import { fetchRepeatRule } from './repeatRuleApi';
 import { mixTooBig } from './mixMath';
 
 const nonZero = (counts) => Object.fromEntries(Object.entries(counts || {}).filter(([, n]) => Number(n) > 0));
@@ -52,6 +55,9 @@ export default function SubjectEditor() {
     const [search, setSearch] = useState('');
     const [swapIndex, setSwapIndex] = useState(null);
     const browseReq = useRef(0);
+    // the college's rule for using a question again (System page); questions it blocks cannot be added
+    const [rule, setRule] = useState({ days: 'any' });
+    useEffect(() => { fetchRepeatRule().then(setRule); }, []);
 
     const sub = exam?.subjects.find(s => s.name === subjectName);
     const numSlots = sub ? Math.min(Number(sub.numerical) || 0, sub.count) : 0;
@@ -133,6 +139,7 @@ export default function SubjectEditor() {
                 numericalCount: needNum,
                 excludeIds: [...takenIds],
                 excludeKeys: [...takenKeys],
+                paperId: id, // this paper's own questions are never blocked by the repeat rule
             });
             const got = (res.data.questions || []).filter(q => !takenIds.has(qid(q)) && !takenKeys.has(questionKey(q)));
             update([...chosen, ...got]);
@@ -144,9 +151,13 @@ export default function SubjectEditor() {
             ];
             // the notice button calls auto-fill as the screen is when it is pressed, so the questions added just now are kept
             const fillRest = short > 0 && !plain && (typesOn || levelsOn) ? { label: 'Fill the rest with any questions', fillRest: true } : null;
+            // questions held back by the college's repeat rule, said plainly when they made the paper short
+            const ruleNote = short > 0 && res.data.leftOutByRule > 0
+                ? ` ${res.data.leftOutByRule} question${res.data.leftOutByRule === 1 ? ' was' : 's were'} left out because ${res.data.repeatRule === 'never' ? 'they were already used in another paper (the college uses a question only once)' : `they were used in another paper in the last ${res.data.repeatRule} days`}.`
+                : '';
             if (res.data.warning) setNotice({ kind: 'warn', text: res.data.warning });
-            else if (got.length === 0) setNotice({ kind: 'warn', text: missing.length ? `Not found in these chapters: ${missing.join(', ')}. Choose more chapters or lower the numbers.` : 'No new questions found for these chapters. Choose more chapters or clear the filters and try again.', action: fillRest });
-            else if (short > 0) setNotice({ kind: 'warn', text: `Added ${got.length}. ${missing.length ? `Not enough in these chapters: ${missing.join(', ')}.` : 'Only these many fresh questions are in the chosen chapters.'} Choose more chapters to fill the other ${short}.`, action: fillRest });
+            else if (got.length === 0) setNotice({ kind: 'warn', text: missing.length ? `Not found in these chapters: ${missing.join(', ')}. Choose more chapters or lower the numbers.` : `No new questions found for these chapters. Choose more chapters or clear the filters and try again.${ruleNote}`, action: fillRest });
+            else if (short > 0) setNotice({ kind: 'warn', text: `Added ${got.length}. ${missing.length ? `Not enough in these chapters: ${missing.join(', ')}.` : 'Only these many fresh questions are in the chosen chapters.'} Choose more chapters to fill the other ${short}.${ruleNote}`, action: fillRest });
             else setNotice({ kind: 'ok', text: `Added ${got.length} questions. Check them, then press “Save & go back”.` });
             setTab('chosen');
         } catch (e) {
@@ -191,6 +202,8 @@ export default function SubjectEditor() {
     const canAdd = (q) => {
         if (takenIds.has(qid(q))) return 'Added';
         if (takenKeys.has(questionKey(q))) return 'Same as one already chosen';
+        const blocked = repeatBlock(q, rule, id);
+        if (blocked) return blocked.until ? `Used before · free from ${fmtDate(blocked.until.toISOString().slice(0, 10))}` : 'Used before (college uses it once)';
         if (isNumericalQ(q)) return numChosen.length >= numSlots ? (numSlots ? 'Numerical slots full' : 'No numerical slots') : '';
         return mcqChosen.length >= mcqSlots ? 'All slots full' : '';
     };
@@ -371,6 +384,7 @@ export default function SubjectEditor() {
                                     number={i + 1}
                                     badges={<><Badges q={q} />{q.keyProblem && <span className="rounded-md bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">Fault - please swap</span>}</>}
                                     actions={<>
+                                        <UsedMark q={q} paperId={id} rule={rule} />
                                         <button title="Move up" onClick={() => move(i, -1)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ArrowUp className="h-4 w-4" /></button>
                                         <button title="Move down" onClick={() => move(i, 1)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ArrowDown className="h-4 w-4" /></button>
                                         <button onClick={() => setSwapIndex(i)} className="flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"><Repeat2 className="h-3.5 w-3.5" />Swap</button>
@@ -415,9 +429,12 @@ export default function SubjectEditor() {
                                         key={qid(q)}
                                         q={q}
                                         badges={<Badges q={q} />}
-                                        actions={why
-                                            ? <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">{why}</span>
-                                            : <button onClick={() => update([...chosen, q])} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"><Plus className="h-3.5 w-3.5" />Add</button>}
+                                        actions={<>
+                                            <UsedMark q={q} paperId={id} rule={rule} />
+                                            {why
+                                                ? <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">{why}</span>
+                                                : <button onClick={() => update([...chosen, q])} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"><Plus className="h-3.5 w-3.5" />Add</button>}
+                                        </>}
                                     />
                                 );
                             })}
@@ -433,6 +450,8 @@ export default function SubjectEditor() {
 
             {swapIndex != null && chosen[swapIndex] && (
                 <SwapDialog
+                    paperId={id}
+                    rule={rule}
                     q={chosen[swapIndex]}
                     number={swapIndex + 1}
                     subject={subjectName}

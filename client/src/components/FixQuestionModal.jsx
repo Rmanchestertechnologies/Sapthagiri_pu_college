@@ -6,7 +6,7 @@ import MathRenderer from './MathRenderer';
 import { SPRING } from '../ui/motion';
 import { findQuestionProblems, textProblem } from '../utils/questionProblems';
 
-const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] text-[#1e1b4b] font-mono leading-relaxed outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100';
+const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] text-[#2a0f0e] font-mono leading-relaxed outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100';
 
 /** Fix one bank question: edit the stored text / options / answer / solution with a live preview. Only changed fields are saved. */
 export default function FixQuestionModal({ question, onClose, onSaved }) {
@@ -63,7 +63,7 @@ export default function FixQuestionModal({ question, onClose, onSaved }) {
                     <div className="flex items-center gap-3.5 min-w-0">
                         <span className="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30"><Wrench size={22} /></span>
                         <div className="min-w-0">
-                            <h3 className="font-display text-[22px] leading-tight text-[#1e1b4b]">Fix this question</h3>
+                            <h3 className="font-display text-[22px] leading-tight text-[#2a0f0e]">Fix this question</h3>
                             <p className="text-xs text-slate-500 font-medium truncate">{question.subject} · {question.chapter} · {question.type} · <span className="font-mono">{String(question._id || question.id).slice(0, 8)}</span></p>
                         </div>
                     </div>
@@ -103,7 +103,7 @@ export default function FixQuestionModal({ question, onClose, onSaved }) {
                     <div className="flex items-center gap-2">
                         <button type="button" onClick={onClose} className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
                         <button type="button" onClick={save} disabled={saving || dirty.length === 0}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#1e1b4b] px-5 text-[13px] font-bold text-white hover:bg-[#312e81] disabled:opacity-50 cursor-pointer"><Save size={15} className="text-[#d6b878]" /> {saving ? 'Saving…' : 'Save changes'}</button>
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2a0f0e] px-5 text-[13px] font-bold text-white hover:bg-[#5f1c19] disabled:opacity-50 cursor-pointer"><Save size={15} className="text-[#d6b878]" /> {saving ? 'Saving…' : 'Save changes'}</button>
                     </div>
                 </footer>
             </motion.div>
