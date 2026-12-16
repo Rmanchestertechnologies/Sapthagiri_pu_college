@@ -1,10 +1,11 @@
 // Lays a paper out on real A4 pages: every block is measured, then the left column is filled, then the right column, then
 // the next page. A subject heading spans both columns; when a subject ends half-way down a page its questions are shared
-// evenly between the two columns before the next subject starts. A question is never split across columns or pages.
+// evenly between the two columns before the next subject starts. A long question may continue in the next column, cut
+// only between two lines (lineBreaks below), never through a line, formula, picture or option.
 // When a question with a picture is a little too tall for the room left in a column, its picture is drawn smaller so the
 // question still fits there (no large empty gaps). The screen shows exactly these pages and printing prints exactly these
 // pages, so the preview is the paper.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, Fragment } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, Fragment } from 'react';
 import { pack } from './pagePacking.js';
 
 const MM = 96 / 25.4; // CSS px per millimetre
@@ -26,6 +27,42 @@ function pictureInfo(el) {
     const minFig = Math.min(figPx, Math.max(MIN_FIG_MM * MM, figPx * 0.55));
     const cut = side ? Math.max(main, figPx) - Math.max(main, minFig) : figPx - minFig;
     return { figPx, side, main, cut: Math.max(0, cut - 2) };
+}
+
+// Parts of a question that must never be cut through: a picture, a formula piece, an option, a row of a match table.
+const ATOMS = 'img, svg, .pq-fig, .pq-opt, .pq-match tr, .pq-num, .katex .base, .katex-display:not(.math-wrap), .resizable-diagram-wrap';
+
+/**
+ * Heights (px from the top of a measured question) where it can be cut between two lines: every line of text and every
+ * atom (ATOMS) is a box, and a cut is allowed in the gap below one box where no box is crossed. Returned ascending.
+ */
+function lineBreaks(el) {
+    const top = el.getBoundingClientRect().top;
+    const boxes = [];
+    el.querySelectorAll(ATOMS).forEach(a => {
+        if (a.parentElement && a.parentElement.closest(ATOMS)) return; // inside a bigger atom
+        const r = a.getBoundingClientRect();
+        if (r.height > 0) boxes.push([r.top - top, r.bottom - top]);
+    });
+    // text lines outside the atoms: one box per line fragment
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        // (the measuring copy is visibility: hidden as a whole, so hidden text cannot be told apart here: all text counts)
+        if (!n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(ATOMS))) continue;
+        range.selectNodeContents(n);
+        [...range.getClientRects()].forEach(r => { if (r.height > 0) boxes.push([r.top - top, r.bottom - top]); });
+    }
+    const out = [];
+    boxes.forEach(([, bottom]) => {
+        // the next box below this one: the cut goes half-way through the gap between them
+        const next = boxes.reduce((m, [t]) => (t >= bottom - 0.5 && t < m ? t : m), Infinity);
+        if (!Number.isFinite(next)) return;
+        const y = (bottom + Math.max(bottom, next)) / 2;
+        if (boxes.some(([t, b]) => t < y - 0.5 && b > y + 0.5)) return;
+        out.push(Math.round(y * 10) / 10);
+    });
+    return [...new Set(out)].sort((a, b) => a - b);
 }
 
 export default function PagedLayout({
@@ -65,11 +102,7 @@ export default function PagedLayout({
     const pageHeight = (PAGE.heightMm - PAGE.footerMm) * MM;
     const textStyle = { fontSize: `${fontSizePt}pt`, lineHeight, ...(fontFamily ? { fontFamily } : {}) };
 
-    // every block is measured, and continued headings too (a one-subject paper prints nothing for them)
-    const measureBlocks = useMemo(() => [
-        ...blocks,
-        ...blocks.filter(b => b.kind === 'head').map(b => ({ ...b, key: `${b.key}-contd`, contd: true })),
-    ], [blocks]);
+    const measureBlocks = blocks;
     // The measuring copy is drawn a batch at a time too (drawing 600 questions and solution pieces at once froze the
     // browser); the pages are laid out once every block is drawn.
     const [drawn, setDrawn] = useState(0);
@@ -100,41 +133,41 @@ export default function PagedLayout({
             const twoLines = fontSizePt * (96 / 72) * lineHeight * 1.7;
             root.querySelectorAll('.pq-opts[data-opts]').forEach(el => {
                 const cols = Number(el.getAttribute('data-cols')) || 1;
-                if (cols <= 1) return;
                 const opts = [...el.children];
+                if (cols <= 1) {
+                    // one per line and still wider than the column (a piece of a formula that cannot wrap): that option is set
+                    // smaller so nothing draws into the next column. fits[i] = how much of option i fits (1 = all of it)
+                    const fits = opts.map(o => (o.scrollWidth > o.clientWidth + 1 ? o.clientWidth / o.scrollWidth : 1));
+                    if (fits.some(f => f < 1)) tight.push([el.getAttribute('data-opts'), 1, fits]);
+                    return;
+                }
                 const overflow = opts.some(o => o.scrollWidth > o.clientWidth + 1);
                 const wraps = opts.some(o => o.getBoundingClientRect().height > twoLines);
                 if (overflow || wraps) tight.push([el.getAttribute('data-opts'), cols >= 4 ? 2 : 1]);
             });
-            if (tight.length) { onOptionsOverflow(tight); return; }
+            // fewer per line: measure again once redrawn. A smaller font only (or one already at its smallest) does not hold up
+            // the layout: the page is packed now and again when the smaller options are drawn
+            if (tight.length) onOptionsOverflow(tight);
+            if (tight.some(t => t.length === 2)) return;
         }
         const heights = {};
         const cuts = {};
         const pics = {};
-        // a question that may continue in the next column: its question part ends where its options begin, and the options
-        // part (drawn with a one-line "continued" note) is the rest; both rounded up so a part is never taller on the page
-        const noteLine = fontSizePt * (96 / 72) * 0.85 * lineHeight + 3 * MM;
+        const breaks = {}; // a question that may continue in the next column: where it can be cut between two lines
         root.querySelectorAll('[data-mkey]').forEach(el => {
             const key = el.getAttribute('data-mkey');
             const box = el.getBoundingClientRect();
             heights[key] = box.height;
-            if (el.getAttribute('data-split') === '1') {
-                const opts = el.querySelector('.pq-opts');
-                const top = opts ? opts.getBoundingClientRect().top - box.top : 0;
-                if (opts && top > 4 * MM && box.height - top > 4 * MM) {
-                    heights[`${key}#head`] = top + 2.5 * MM;
-                    heights[`${key}#tail`] = box.height - top + noteLine;
-                }
-            }
+            if (el.getAttribute('data-split') === '1') breaks[key] = lineBreaks(el);
             const info = autoFit ? pictureInfo(el) : null;
             if (info) { pics[key] = info; if (info.cut > 0) cuts[key] = info.cut; }
         });
         const topHeight = heights.__top || 0;
-        const list = pack(blocks, heights, topHeight, pageHeight, twoCol, cuts);
+        const list = pack(blocks, heights, topHeight, pageHeight, twoCol, cuts, { breaks });
         // same pages as before (a picture loaded but nothing moved): keep the current pages, nothing is drawn again
         // (heights and picture sizes are part of it: a shrunk picture's size and an oversized block's zoom depend on them)
         const sig = JSON.stringify([
-            list.map(p => p.bands.map(bd => [bd.head && bd.head.key, bd.cols.map(c => c.map(b => `${b.key}:${b.fitPx || 0}`))])),
+            list.map(p => p.bands.map(bd => [bd.head && bd.head.key, bd.cols.map(c => c.map(b => `${b.key}:${b.fitPx || 0}:${b.clip ? b.clip.join('-') : ''}`))])),
             Object.entries(heights).map(([k, v]) => `${k}=${Math.round(v)}`),
             Object.entries(pics).map(([k, v]) => `${k}=${Math.round(v.figPx)}/${Math.round(v.main)}`),
         ]);
@@ -205,6 +238,16 @@ export default function PagedLayout({
                                             {col.map((b, bIndex) => {
                                                 // a question taller than a whole page (a very long solution) is shrunk to fit instead of being cut off
                                                 const room = pageHeight - (bd.head ? (pages.heights[bd.head.key] || 0) : 0) - (pi === 0 ? pages.topHeight : 0);
+                                                if (b.clip) {
+                                                    // part of a question that runs on into the next column: the whole question, shown through a
+                                                    // window from one line break to the next (exactly as it was measured)
+                                                    const [from, to] = b.clip;
+                                                    return (
+                                                        <div key={b.key} style={{ height: `${to - from}px`, overflow: 'hidden' }}>
+                                                            <div style={{ display: 'flow-root', marginTop: `${-from}px` }}>{renderBlock({ ...b, part: undefined, clip: undefined }, extraFor(b, bIndex === 0))}</div>
+                                                        </div>
+                                                    );
+                                                }
                                                 const bh = (pages.heights[b.key] || 0) - (b.fitPx || 0);
                                                 const zoom = bh > room && room > 0 ? Math.max(0.5, (room - 8) / bh) : 1;
                                                 return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b, bIndex === 0))}</div>;

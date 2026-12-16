@@ -73,9 +73,11 @@ function Figure({ src, number, heightMm, maxWidthMm, overridePx, onRatio }) {
 }
 
 // memo: the pages are laid out again when a picture loads; questions whose props did not change are not drawn again
-// part: undefined = the whole question; 'head' = question part only; 'tail' = its options (and answer, solution), when a long
-// question continues in the next column. showContd: the tail says whose options they are (always in the measuring copy).
-const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, part, showContd }) {
+// (a long question that continues in the next column is drawn whole and shown through two windows: PagedLayout.jsx)
+// the smallest an option is set to make a long formula fit its column (below that it would be hard to read)
+const MIN_OPT_SCALE = 0.7;
+
+const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, optScale }) {
     const m = buildQuestionPreview(q);
     const [figRatio, setFigRatio] = useState(0); // the picture's shape once loaded (decides beside / below)
     const twoCol = ps.columns === 2;
@@ -130,24 +132,22 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
             )}
         </>
     );
-    const isHead = part === 'head';
-    const isTail = part === 'tail';
     return (
-        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${isTail ? 0.4 : padTop}mm 0 ${isHead ? 0.4 : padBottom}mm` }}>
+        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${padTop}mm 0 ${padBottom}mm` }}>
             <div className="pq-row">
-                <span className="pq-no" style={isTail ? { visibility: 'hidden' } : undefined}>{number}.</span>
+                <span className="pq-no">{number}.</span>
                 <div className="pq-body">
-                    {isTail && showContd && <div className="pq-contd">(Question {number} continued)</div>}
-                    {!isTail && (beside ? (
+                    {beside ? (
                         <div className="pq-top"><div className="pq-main">{main}</div>{figure}</div>
                     ) : (
                         <>{main}{figure}</>
-                    ))}
-                    {isHead ? null : <>
+                    )}
+                    <>
                     {m.options.length > 0 && (
                         <div className="pq-opts" data-opts={qid(q)} data-cols={cols} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
-                                <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''}`}>
+                                <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''} ${optScale?.[i] === 0 ? 'pq-squeeze' : ''}`}
+                                    style={optScale?.[i] < 1 ? { fontSize: `${optScale[i] || MIN_OPT_SCALE}em` } : undefined}>
                                     <span className="pq-ol">{optionMark(questionOptionLabels(m, ps.labels), i)}</span>
                                     <span className="pq-ot"><T v={o.text} opt /></span>
                                 </div>
@@ -162,24 +162,23 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                         <div className="pq-sol"><b>Solution: </b><span className="whitespace-pre-line"><T v={m.solution} /></span></div>
                     )}
                     {showTags && <Tags q={q} />}
-                    </>}
+                    </>
                 </div>
-                {ps.showMarks && marks && !isTail ? <span className="pq-marks">[{marks}]</span> : null}
+                {ps.showMarks && marks ? <span className="pq-marks">[{marks}]</span> : null}
             </div>
         </div>
     );
 });
 
 /** One piece of a question's solution (in the Solutions view); the last piece carries the chapter and concept. */
-// showContd: on a page only when the piece starts a column; in the measuring copy always (so it is never taller on the page)
-const SolutionPart = memo(function SolutionPart({ q, number, text, first, last, showContd }) {
+const SolutionPart = memo(function SolutionPart({ q, number, text, first, last }) {
     return (
         <div className={`pq-solpart${first ? ' first' : ''}${last ? ' last' : ''}`}>
             <div className="pq-row">
                 <span className="pq-no" aria-hidden style={{ visibility: 'hidden' }}>{number}.</span>
                 <div className="pq-body">
                     <div className="pq-sol">
-                        {first ? <b>Solution: </b> : showContd ? <span className="pq-contd">(Solution of Q{number} continued) </span> : null}
+                        {first ? <b>Solution: </b> : null}
                         <span className="whitespace-pre-line"><T v={text} /></span>
                     </div>
                     {last && <Tags q={q} />}
@@ -231,6 +230,9 @@ const PRINT_CSS = `
 .pq-opt { display: flex; gap: 1.4mm; align-items: baseline; min-width: 0; }
 .pq-ol { flex-shrink: 0; font-weight: 600; min-width: 6.5mm; }
 .pq-ot { min-width: 0; overflow-wrap: anywhere; }
+/* last resort for a formula wider than the column even when set smaller (PrintPaper optScale): it may wrap between its
+   symbols rather than draw into the next column. KaTeX keeps each piece between + = → on one line (nowrap on .base). */
+.pq-squeeze .katex .base { white-space: normal !important; width: auto !important; }
 .pq-ot img { height: auto !important; max-height: 24mm !important; min-height: 12mm !important; max-width: 100% !important; width: auto !important; }
 .pq-ot .resizable-diagram-wrap { display: inline-block !important; margin: 0.5mm 0 !important; }
 .pq-correct .pq-ol, .pq-correct .pq-ot { font-weight: 700; text-decoration: underline; }
@@ -239,7 +241,6 @@ const PRINT_CSS = `
 .pq-solpart .pq-sol { margin-top: 0; border-radius: 0; }
 .pq-solpart.first .pq-sol { margin-top: -0.6mm; }
 .pq-solpart.last { padding-bottom: 2mm; }
-.pq-contd { font-size: 0.85em; font-style: italic; color: #555; }
 .pq-tag { margin-top: 0.8mm; font-size: 0.82em; color: #333; font-style: italic; }
 .pq-sol { margin-top: 1.2mm; padding: 1.2mm 2mm; border-left: 0.6mm solid #999; background: #fafafa; font-size: 0.93em; }
 .sec-head { text-align: center; font-weight: 700; letter-spacing: 0.08em; border-top: 0.4mm solid #000; border-bottom: 0.4mm solid #000; padding: 1.2mm 0; margin: 3mm 0 2mm; break-after: avoid; }
@@ -255,8 +256,6 @@ const PRINT_CSS = `
   .sheet-page { width: 188mm !important; height: 270mm !important; break-after: page; page-break-after: always; content-visibility: visible !important; }
   .sheet-page:last-child { break-after: auto; page-break-after: auto; }
   .sheet-foot { left: 0 !important; right: 0 !important; bottom: 0 !important; }
-  /* notes such as "(Question 12 continued)" help on screen only; the printed paper carries nothing extra */
-  .pq-contd { display: none !important; }
   /* the invisible measuring copy must not add blank pages at the end */
   .pl-measure { height: 0 !important; overflow: hidden !important; }
 }
@@ -281,13 +280,35 @@ export default function PrintPaper({ source = null }) {
     const [progress, setProgress] = useState({ shown: 0, total: 0 }); // pages drawn so far (printing waits for all)
     // questions whose options did not fit their cells at the planned number per line: qid -> options per line (PagedLayout)
     const [optFit, setOptFit] = useState({});
+    // ... and options still wider than the column at one per line: qid -> font scale of each option (1 = as set, down to
+    // MIN_OPT_SCALE; 0 = at MIN_OPT_SCALE and allowed to wrap inside the formula)
+    const [optScale, setOptScale] = useState({});
     const widthKey = ps ? JSON.stringify([ps.fontSize, ps.font, ps.columns, ps.optionsPerLine, ps.labels, ps.lineHeight]) : '';
-    useEffect(() => { setOptFit({}); }, [widthKey]);
-    const onOptionsOverflow = (list) => setOptFit(prev => {
-        const next = { ...prev };
-        list.forEach(([key, cols]) => { if (!next[key] || next[key] > cols) next[key] = cols; });
-        return next;
-    });
+    useEffect(() => { setOptFit({}); setOptScale({}); }, [widthKey]);
+    const onOptionsOverflow = (list) => {
+        setOptFit(prev => {
+            const next = { ...prev };
+            list.forEach(([key, cols]) => { if (!next[key] || next[key] > cols) next[key] = cols; });
+            return next;
+        });
+        setOptScale(prev => {
+            let changed = false;
+            const next = { ...prev };
+            list.forEach(([key, , fits]) => {
+                if (!fits) return;
+                const row = [...(next[key] || fits.map(() => 1))];
+                fits.forEach((fit, i) => {
+                    if (fit >= 1 || row[i] === 0) return; // fits, or already at its last resort
+                    const want = Math.floor((row[i] || 1) * fit * 0.98 * 100) / 100;
+                    // smaller, down to MIN_OPT_SCALE; past that it may wrap inside the formula (0: see .pq-squeeze)
+                    row[i] = want >= MIN_OPT_SCALE ? want : (row[i] > MIN_OPT_SCALE ? MIN_OPT_SCALE : 0);
+                    changed = true;
+                });
+                next[key] = row;
+            });
+            return changed ? next : prev;
+        });
+    };
     const saveTimer = useRef(null);
     const firstSettings = useRef(null);
 
@@ -367,7 +388,8 @@ export default function PrintPaper({ source = null }) {
                 // worked solution no longer has to fit on one page). The first piece stays with its question.
                 const parts = view === 'solutions' ? splitSolution(buildQuestionPreview(q)?.solution || '') : [];
                 out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0, split: splitOk });
-                parts.forEach((text, pi) => out.push({ key: `${qid(q)}-sol${pi}-${setName}`, kind: 'item', solutionOf: q, number, text, first: pi === 0, last: pi === parts.length - 1 }));
+                // (a long piece of a solution may carry on in the next column too, cut between two lines)
+                parts.forEach((text, pi) => out.push({ key: `${qid(q)}-sol${pi}-${setName}`, kind: 'item', solutionOf: q, number, text, first: pi === 0, last: pi === parts.length - 1, split: splitOk }));
             });
         });
         return out;
@@ -402,14 +424,14 @@ export default function PrintPaper({ source = null }) {
             const s = b.section;
             return (
                 <>
-                    {sections.length > 1 && <div className="sec-head">{s.name.toUpperCase()}{b.contd ? ' (continued)' : ''}</div>}
-                    {!b.contd && <div className="sec-sub">Questions {s.items[0].number}–{s.items[s.items.length - 1].number} · +{s.marks} for correct{Number(s.negative) ? `, −${s.negative} for wrong` : ''}</div>}
+                    {sections.length > 1 && <div className="sec-head">{s.name.toUpperCase()}</div>}
+                    {<div className="sec-sub">Questions {s.items[0].number}–{s.items[s.items.length - 1].number} · +{s.marks} for correct{Number(s.negative) ? `, −${s.negative} for wrong` : ''}</div>}
                 </>
             );
         }
         if (b.note) return <div className="sec-sub" style={{ fontWeight: 700, margin: '1mm 0' }}>{b.note}</div>;
-        if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} showContd={!extra || extra.colStart} />;
-        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} fitCols={optFit[qid(b.q)]} part={b.part} showContd={!extra || extra.colStart} />;
+        if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} />;
+        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} fitCols={optFit[qid(b.q)]} optScale={optScale[qid(b.q)]} />;
     };
 
     const header = (
@@ -445,7 +467,7 @@ export default function PrintPaper({ source = null }) {
 
     const watermark = ps.watermark ? { src: LOGO, opacity: ps.watermarkOpacity / 100, scale: ps.watermarkSize / 100 } : null;
     // anything besides the blocks themselves that changes their heights
-    const layoutKey = JSON.stringify([optFit, ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
+    const layoutKey = JSON.stringify([optFit, optScale, ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
 
     return (
         <div className="min-h-screen bg-slate-100">

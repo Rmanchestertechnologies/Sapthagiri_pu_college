@@ -88,7 +88,7 @@ export default function PrintSettingsPanel({ s, set, onReset, subjectsCount, inc
                     <Choice label="Space between questions" value={s.gap} onChange={up('gap')} options={[['none', 'None'], ['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']]} />
                     {subjectsCount > 1 && <Check checked={s.subjectNewPage} onChange={up('subjectNewPage')} label="Each subject on a new page" />}
                     {s.columns === 2 && <Check checked={Boolean(s.columnRule)} onChange={up('columnRule')} label="Line between columns" />}
-                    <Check checked={s.splitQuestions !== false} onChange={up('splitQuestions')} label="Long questions may continue in the next column" hint="Its options move to the next column instead of leaving a big empty space. Untick to keep every question whole." />
+                    <Check checked={s.splitQuestions !== false} onChange={up('splitQuestions')} label="Long questions may continue in the next column" hint="A question that does not fit the space left starts there and carries on at the top of the next column (cut between two lines, never through a line, formula, picture or option) instead of leaving a big empty space. Untick to keep every question whole." />
                 </Group>
             )}
 

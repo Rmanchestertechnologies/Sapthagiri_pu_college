@@ -98,9 +98,31 @@ export function tokenizeMarkdown(text) {
 /**
  * Safely render math with KaTeX, intercepting any errors so red katex-error spans never leak onto papers.
  */
+/**
+ * Braces around a whole formula ("{3Na_4[Fe(CN)_6] + 4FeCl_3 \rightarrow ...}") only group it, but KaTeX then sets it as one
+ * unbreakable box: a long reaction ran out of its option cell into the next column. Without them it wraps after + and the
+ * arrow like any other formula. Only braces that open at the start and close at the very end are taken off.
+ */
+export function stripOuterBraces(math) {
+    let s = math.trim();
+    for (;;) {
+        if (!s.startsWith('{') || !s.endsWith('}')) return s;
+        let depth = 0;
+        let closes = -1;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '\\') { i++; continue; } // \{ \} and other escapes
+            if (c === '{') depth++;
+            else if (c === '}' && --depth === 0) { closes = i; break; }
+        }
+        if (closes !== s.length - 1) return s; // "{a}+{b}": the first group ends earlier
+        s = s.slice(1, -1).trim();
+    }
+}
+
 function safeRenderKatex(rawMath, displayMode = false) {
     if (!rawMath) return '';
-    const math = normalizeEquation(rawMath);
+    const math = stripOuterBraces(normalizeEquation(rawMath));
 
     // A display line ($$...$$) is set in display style but as inline maths inside its own centred line, so a line wider than
     // the column (a printed column is narrow) wraps after "=", "+", "→" ... like text instead of being cut off behind a
