@@ -114,13 +114,15 @@ export default function ExamOverview() {
                                     <span className={`text-sm font-bold ${full ? 'text-emerald-600' : 'text-slate-600'}`}>{pct}%</span>
                                 </div>
                                 <p className="mb-3 text-sm text-slate-500">{saved} of {s.count} saved{s.numerical ? ` · last ${s.numerical} numerical` : ''}</p>
-                                <div className="mb-4 grid grid-cols-10 gap-1">
+                                {/* small boxes of a fixed size that wrap: a wide card (one subject, an assignment) no longer
+                                    stretches 10 boxes across it into giant squares */}
+                                <div className="mb-4 flex flex-wrap gap-1">
                                     {Array.from({ length: s.count }).map((_, i) => (
                                         <span
                                             key={i}
                                              title={`Q${i + 1}${isFilled(i) ? ' - saved' : ' - empty'}`}
-                                            className={`aspect-square rounded-[4px] border ${isFilled(i) ? 'border-emerald-500 bg-emerald-500' : 'border-slate-300 bg-white'} ${s.numerical && i >= s.count - s.numerical ? 'ring-1 ring-indigo-200 ring-offset-1' : ''}`}
-                                        />
+                                            className={`flex h-6 w-6 items-center justify-center rounded-[4px] border text-[10px] font-semibold leading-none ${isFilled(i) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 bg-white text-slate-400'} ${s.numerical && i >= s.count - s.numerical ? 'ring-1 ring-indigo-200 ring-offset-1' : ''}`}
+                                        >{i + 1}</span>
                                     ))}
                                 </div>
                                 <span className={`mt-auto flex items-center justify-center gap-1 rounded-xl py-2.5 text-sm font-bold ${full ? 'bg-emerald-50 text-emerald-700' : `${KIND_STYLE[exam.kind]?.solid || 'bg-indigo-600'} text-white`}`}>
