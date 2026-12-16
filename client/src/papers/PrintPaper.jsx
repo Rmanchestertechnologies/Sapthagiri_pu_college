@@ -146,7 +146,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                     {m.options.length > 0 && (
                         <div className="pq-opts" data-opts={qid(q)} data-cols={cols} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                             {m.options.map((o, i) => (
-                                <div key={i} className={`pq-opt ${showAnswer && o.correct ? 'pq-correct' : ''} ${optScale?.[i] === 0 ? 'pq-squeeze' : ''}`}
+                                <div key={i} className={`pq-opt ${optScale?.[i] === 0 ? 'pq-squeeze' : ''}`}
                                     style={optScale?.[i] < 1 ? { fontSize: `${optScale[i] || MIN_OPT_SCALE}em` } : undefined}>
                                     <span className="pq-ol">{optionMark(questionOptionLabels(m, ps.labels), i)}</span>
                                     <span className="pq-ot"><T v={o.text} opt /></span>
@@ -157,6 +157,9 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                     {m.options.length === 0 && (
                         <div className="pq-num">Answer: {showAnswer ? <b>{m.answerText || '—'}</b> : <span className="pq-blank" />}</div>
                     )}
+                    {/* the right option is written as "Key: B" in the labels the options print with (1 2 3 4 / A B C D /
+                        a b c d), never by underlining it */}
+                    {showAnswer && m.options.length > 0 && correctIdx >= 0 && <div className="pq-key"><b>Key: {answerOf(q, ps.labels)}</b></div>}
                     {showAnswer && m.options.length > 0 && correctIdx < 0 && <div className="pq-num"><b>Answer: {m.answerText || 'not set'}</b></div>}
                     {showSolution && m.solution && (
                         <div className="pq-sol"><b>Solution: </b><span className="whitespace-pre-line"><T v={m.solution} /></span></div>
@@ -235,7 +238,7 @@ const PRINT_CSS = `
 .pq-squeeze .katex .base { white-space: normal !important; width: auto !important; }
 .pq-ot img { height: auto !important; max-height: 24mm !important; min-height: 12mm !important; max-width: 100% !important; width: auto !important; }
 .pq-ot .resizable-diagram-wrap { display: inline-block !important; margin: 0.5mm 0 !important; }
-.pq-correct .pq-ol, .pq-correct .pq-ot { font-weight: 700; text-decoration: underline; }
+.pq-key { margin-top: 1mm; }
 .pq-num { margin-top: 1mm; }
 .pq-blank { display: inline-block; width: 30mm; border-bottom: 0.3mm solid #000; }
 .pq-solpart .pq-sol { margin-top: 0; border-radius: 0; }
