@@ -1,9 +1,8 @@
 import { useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
-import { FilePlus2, ScanLine, Zap, Trophy, Archive, Menu, LogOut, ChevronLeft, ChevronsLeft, ChevronsRight, X, Search, Command, Plus, Keyboard, Settings2 } from 'lucide-react';
+import { FilePlus2, ScanLine, Zap, Trophy, Archive, Menu, LogOut, ChevronLeft, ChevronsLeft, ChevronsRight, X, Search, Command, Keyboard, Settings2 } from 'lucide-react';
 import { AuthContext } from '../../../context/AuthContext';
-import { AdminNotificationBell } from './AdminNotificationBell';
 import { SPRING, CommandPalette, useCommandShortcut } from '../../../ui/motion';
 
 // Only what a simple question paper maker needs. (The other screens still open by their address; they are just not in
@@ -280,37 +279,8 @@ export function PortalShell({ cfg, children }) {
                                 <h1 className="text-lg font-extrabold text-[#2a0f0e] truncate">{cfg.titleFor(location.pathname)}</h1>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                            <button type="button" onClick={() => setPalette(true)} className="hidden md:flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-500 hover:text-[#2a0f0e] hover:border-slate-300 cursor-pointer">
-                                <Search size={14} /> Search <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 text-[10px]">Ctrl K</kbd>
-                            </button>
-                            {cfg.quickActions && cfg.quickActions.length > 0 && (
-                                <div className="relative">
-                                    <button type="button" onClick={() => setQuick(q => !q)} aria-haspopup="menu" aria-expanded={quick}
-                                        className="h-10 pl-3 pr-4 rounded-xl bg-gradient-to-r from-[#2a0f0e] to-[#5f1c19] text-indigo-300 text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-blue-950/20 cursor-pointer"><Plus size={16} strokeWidth={3} /> New</button>
-                                    <AnimatePresence>
-                                        {quick && (
-                                            <>
-                                                <div className="fixed inset-0 z-30" onClick={() => setQuick(false)} />
-                                                <motion.div role="menu" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={SPRING.island}
-                                                    className="absolute right-0 mt-2 w-72 z-40 rounded-2xl bg-white border border-slate-200 shadow-2xl p-2">
-                                                    {cfg.quickActions.map(({ title, desc, Icon, to, run }) => (
-                                                        <button key={title} type="button" role="menuitem" onClick={() => { setQuick(false); if (run) run(); else navigate(to); }}
-                                                            className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-amber-50 cursor-pointer">
-                                                            <span className="w-10 h-10 rounded-xl bg-[#2a0f0e] text-indigo-300 flex items-center justify-center shrink-0"><Icon size={18} /></span>
-                                                            <span className="min-w-0"><span className="block text-sm font-extrabold text-[#2a0f0e]">{title}</span><span className="block text-xs text-slate-500 truncate">{desc}</span></span>
-                                                        </button>
-                                                    ))}
-                                                </motion.div>
-                                            </>
-                                        )}
-                                    </AnimatePresence>
-                                </div>
-                            )}
-                            <button type="button" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
-                                className="hidden sm:flex w-10 h-10 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#2a0f0e] hover:border-slate-300 items-center justify-center cursor-pointer"><Keyboard size={17} /></button>
-                            {cfg.topRight}
-                        </div>
+                        {/* the top right is left empty: search, "New", shortcuts and the bell are not shown (the college asked
+                            for a plain bar; search stays in the side menu and on Ctrl K) */}
                     </div>
                 </header>
                 <div key={location.pathname} className="page-rise p-4 sm:p-8 max-w-7xl mx-auto w-full min-w-0">{children}</div>
@@ -323,7 +293,7 @@ export function AdminShell({ children }) {
     const cfg = {
         id: 'admin', home: '/admin/dashboard', portal: 'Admin portal', nav: ADMIN_NAV, titleFor: pageTitleFor,
         user: { initials: 'AD', name: 'Admin console', sub: 'Davanagere campus' },
-        topRight: <AdminNotificationBell />,
+        topRight: null,
         quickActions: [
             { title: 'Create question paper', desc: 'NEET, JEE, CET or assignment', Icon: FilePlus2, to: '/papers/new' },
             { title: 'Scan OMR sheets', desc: 'Evaluate and rank', Icon: ScanLine, to: '/admin/dashboard/omr' },

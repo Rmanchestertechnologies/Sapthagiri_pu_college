@@ -75,13 +75,21 @@ describe('autoPick.pickQuestions', () => {
     };
     const tally = (list, f) => list.reduce((m, q) => ({ ...m, [f(q)]: (m[f(q)] || 0) + 1 }), {});
 
-    test('gives exactly the number of each question type asked for; the rest can be any type', () => {
-        const res = pickQuestions({ candidates: mixedBank(), count: 12, typeCounts: { ASSERTION_REASON: 3, MATCH_FOLLOWING: 2 }, seed: 7 });
-        const t = tally(res.questions, q => q.type);
-        expect(res.delivered).toBe(12);
-        expect(t.ASSERTION_REASON).toBeGreaterThanOrEqual(3);
-        expect(t.MATCH_FOLLOWING).toBeGreaterThanOrEqual(2);
-        expect(res.shortByType).toEqual({});
+    test('gives exactly the number of each question type asked for; the rest are of the other types', () => {
+        // reported 2026-12-16: asking for 3 assertion-reason gave more than 3 (the open slots took them too)
+        for (const seed of [7, 8, 9, 10, 11]) {
+            const res = pickQuestions({ candidates: mixedBank(), count: 12, typeCounts: { ASSERTION_REASON: 3, MATCH_FOLLOWING: 2 }, seed });
+            const t = tally(res.questions, q => q.type);
+            expect(res.delivered).toBe(12);
+            expect(t.ASSERTION_REASON).toBe(3);
+            expect(t.MATCH_FOLLOWING).toBe(2);
+            expect(res.shortByType).toEqual({});
+        }
+    });
+
+    test('a type asked for that runs short is not made up by the open slots', () => {
+        const res = pickQuestions({ candidates: mixedBank(), count: 20, typeCounts: { MATCH_FOLLOWING: 15 }, seed: 3 });
+        expect(tally(res.questions, q => q.type).MATCH_FOLLOWING).toBe(12); // all 12 there are, no more
     });
 
     test('when every slot is given a type, the paper has exactly that mix', () => {

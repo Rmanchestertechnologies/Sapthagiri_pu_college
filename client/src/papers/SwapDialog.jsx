@@ -1,5 +1,6 @@
-// Swap one chosen question for another from the same chapter (or another chapter the teacher picks). Each alternative is
-// shown whole - question, statements, columns, diagram and options - exactly as it will print.
+// Swap one chosen question for another from the same chapter (or another chapter the teacher picks), and if wanted from
+// one concept of that chapter. Each alternative is shown whole - question, statements, columns, diagram and options -
+// exactly as it will print.
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { X, Wand2, Repeat2 } from 'lucide-react';
 import api from '../api';
@@ -10,8 +11,12 @@ import Badges from './Badges';
 import UsedMark from './UsedMark';
 import { repeatBlock } from './repeatRule';
 
-export default function SwapDialog({ q, number, subject, classLevel, examType, optionStyle = 'letter', chapterList, takenIds, takenKeys, onPick, onClose, paperId = null, rule = { days: 'any' } }) {
+export default function SwapDialog({ q, number, subject, classLevel, examType, optionStyle = 'letter', chapterList, conceptList = [], takenIds, takenKeys, onPick, onClose, paperId = null, rule = { days: 'any' } }) {
     const [chapter, setChapter] = useState(q.chapter || '');
+    const [concept, setConcept] = useState(''); // '' = the whole chapter
+    // the concepts of the chosen chapter (the one of the question being swapped first)
+    const concepts = [...new Set([...(chapter === q.chapter && q.concept ? [q.concept] : []), ...conceptList.filter(c => c.chapter === chapter).map(c => c.name)])]
+        .filter(n => n && n !== chapter && n !== 'General');
     const [state, setState] = useState({ items: [], page: 0, pages: 1, loading: true, error: '' });
     const [autoBusy, setAutoBusy] = useState(false);
     const req = useRef(0);
@@ -30,6 +35,7 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
                     subject, paginated: 'true', page, limit: 25,
                     class: classLevel === 'Both' ? undefined : classLevel,
                     chapter: chapter ? [chapter] : undefined,
+                    concept: chapter && concept ? [concept] : undefined,
                     type: wantNumerical ? 'numerical' : undefined,
                 },
             });
@@ -40,7 +46,7 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
             if (r !== req.current) return;
             setState(s => ({ ...s, loading: false, error: errorText(e, 'Could not load questions.') }));
         }
-    }, [subject, classLevel, chapter, wantNumerical, fits]);
+    }, [subject, classLevel, chapter, concept, wantNumerical, fits]);
 
     useEffect(() => { load(1); }, [load]);
 
@@ -57,12 +63,13 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
             const res = await api.post('/api/questions/auto-pick', {
                 subject, classLevel, examType,
                 chapters: chapter ? [chapter] : [],
+                ...(chapter && concept ? { chapterConcepts: { [chapter]: [concept] } } : {}),
                 count: 1, numericalCount: wantNumerical ? 1 : 0,
                 excludeIds: [...takenIds], excludeKeys: [...takenKeys], paperId,
             });
             const pick = (res.data.questions || []).find(fits);
             if (pick) onPick(pick);
-            else setState(s => ({ ...s, error: 'No other fresh question in this chapter. Choose another chapter above.' }));
+            else setState(s => ({ ...s, error: concept ? 'No other fresh question in this concept. Choose another concept or the whole chapter.' : 'No other fresh question in this chapter. Choose another chapter above.' }));
         } catch (e) {
             setState(s => ({ ...s, error: errorText(e, 'Could not pick a question.') }));
         } finally {
@@ -90,9 +97,16 @@ export default function SwapDialog({ q, number, subject, classLevel, examType, o
 
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                         <label className="text-sm font-semibold text-slate-700">Chapter</label>
-                        <select value={chapter} onChange={e => setChapter(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+                        <select value={chapter} onChange={e => { setChapter(e.target.value); setConcept(''); }} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
                             <option value="">All chapters</option>
                             {[...new Set([q.chapter, ...(chapterList || [])])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <label className="text-sm font-semibold text-slate-700">Concept</label>
+                        <select value={concept} onChange={e => setConcept(e.target.value)} disabled={!chapter || concepts.length === 0}
+                            title={!chapter ? 'Choose a chapter first' : concepts.length === 0 ? 'This chapter has no concepts listed' : ''}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400">
+                            <option value="">{chapter ? 'Whole chapter' : 'Choose a chapter first'}</option>
+                            {concepts.map(c => <option key={c} value={c}>{c}{c === q.concept && chapter === q.chapter ? ' (this question’s)' : ''}</option>)}
                         </select>
                         <Btn onClick={autoSwap} busy={autoBusy}><Wand2 className="h-4 w-4" /> Pick one for me</Btn>
                     </div>

@@ -317,13 +317,27 @@ export function parseMatchFromText(q) {
     let rawCol2 = txt.substring(col2Match.index + col2Match[0].length).trim();
 
     // Strip trailing options/codes from rawCol2 if present
-    const endMatch = rawCol2.match(/(?:Choose\s+the\s+correct|Select\s+the\s+correct|Options:?|\([a-d1-4]\)\s*[A-D]|\([A-D]\)\s*\(?[A-D0-9]|Codes\s*:?)/i);
+    // (an option is "(a) A-1, B-2 ..." / "(1) A→q": a label, a letter, then a dash, arrow or bracket - an item such as
+    // "(3) Acidic" or "(2) Benzene" is not one; the old pattern cut Column II short at such items)
+    const endMatch = rawCol2.match(/(?:Choose\s+the\s+correct|Select\s+the\s+correct|Options:?|\([a-d1-4]\)\s*[A-D]\s*[-–—→:(]|\([A-D]\)\s*\(?[A-D0-9]\s*[-–—→:),]|Codes\s*:?)/);
     if (endMatch) {
         rawCol2 = rawCol2.substring(0, endMatch.index).trim();
     }
     // Also strip trailing leaked single-letter/roman option lists e.g. (iv), (ii)...
     rawCol2 = rawCol2.replace(/(?:\r?\n\s*\([a-d1-4ivx]+\)\s*)+$/gi, '').trim();
     rawCol2 = rawCol2.replace(/(?:\r?\n\s*(?:[a-d1-4ivx]|p|q|r|s)\s*[-–—:->\\]\s*\(?[a-d1-4ivx0-9]+\)?\s*)+$/gi, '').trim();
+
+    // A column may start with a caption in brackets on its own line - "(Elements)", "(Colour of precipitate formed in
+    // Lassaigne's test)". It belongs to the column's heading, not to its items (it was printed as item (1), pushing the
+    // last item down to an extra row). Labels such as "(A)" / "(iv)" are not captions.
+    const takeCaption = (col) => {
+        const m = col.match(/^\s*[([]([^()[\]\n]{2,140})[)\]]\s*(?:\r?\n|$)/);
+        if (!m || /^(?:[A-Ea-e1-9]|i{1,4}|iv|v|vi{0,3}|ix|x|[p-tP-T])$/.test(m[1].trim())) return ['', col];
+        return [m[1].trim(), col.slice(m[0].length)];
+    };
+    let leftTitle; let rightTitle;
+    [leftTitle, rawCol1] = takeCaption(rawCol1);
+    [rightTitle, rawCol2] = takeCaption(rawCol2);
 
     // Auto-repair any broken fraction syntax in both columns
     rawCol1 = repairBrokenLatexFraction(rawCol1);
@@ -448,7 +462,8 @@ export function parseMatchFromText(q) {
         }
         return {
             introText: introText || 'Match Column I with Column II:',
-            pairs
+            pairs,
+            titles: { left: leftTitle, right: rightTitle },
         };
     }
 

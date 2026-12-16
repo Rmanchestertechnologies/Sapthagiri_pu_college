@@ -55,8 +55,8 @@ export function QuestionPreviewBody({ q, number = null, showAnswer = false, show
                 <table className="mt-2 w-full border-collapse overflow-hidden rounded-md text-[0.93em]">
                     <thead>
                         <tr className="bg-slate-100 text-left normal-case tracking-normal">
-                            <th className="w-1/2 border border-slate-300 px-3 py-1.5 font-bold" colSpan={2}>Column I</th>
-                            <th className="w-1/2 border border-slate-300 px-3 py-1.5 font-bold" colSpan={2}>Column II</th>
+                            <th className="w-1/2 border border-slate-300 px-3 py-1.5 font-bold" colSpan={2}>Column I{m.columns.leftTitle ? <span className="font-normal"> ({m.columns.leftTitle})</span> : null}</th>
+                            <th className="w-1/2 border border-slate-300 px-3 py-1.5 font-bold" colSpan={2}>Column II{m.columns.rightTitle ? <span className="font-normal"> ({m.columns.rightTitle})</span> : null}</th>
                         </tr>
                     </thead>
                     <tbody>

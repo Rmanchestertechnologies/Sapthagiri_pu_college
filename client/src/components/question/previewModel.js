@@ -25,7 +25,7 @@ export function previewKind(q) {
 
 /**
  * {
- *   kind, stem, statements: [{label, text}], outro, assertion, reason, columns: { left: [{label, text}], right: [...] },
+ *   kind, stem, statements: [{label, text}], outro, assertion, reason, columns: { left: [{label, text}], right: [...], leftTitle, rightTitle },
  *   diagramUrl, options: [{ text, correct }], answerText (numerical / no options), solution
  * }
  */
@@ -47,12 +47,15 @@ export function buildQuestionPreview(q) {
         const before = cleanQuestionText(q.questionText || q.question || '').match(/^([\s\S]*?)(?=Assertion\s*(?:\(A\))?\s*[:\-])/i);
         stem = before ? before[1] : '';
     } else if (kind === 'match') {
-        const { introText, pairs } = parseMatchFromText(q);
+        const { introText, pairs, titles } = parseMatchFromText(q);
         const rows = (pairs || []).filter(p => p && (String(p.left || '').trim() || String(p.right || '').trim()));
         if (rows.length > 0) {
             model.columns = {
                 left: rows.map((p, i) => ({ label: String.fromCharCode(65 + i), text: String(p.left || '').trim() })).filter(c => c.text),
                 right: rows.map((p, i) => ({ label: String(i + 1), text: String(p.right || '').trim() })).filter(c => c.text),
+                // a caption written under a column's heading: "Column II (Colour of precipitate ...)"
+                leftTitle: titles?.left || '',
+                rightTitle: titles?.right || '',
             };
         }
         // a question typed "match" whose text has no columns at all (a paragraph question, "Column A: ... Column B: ...") is

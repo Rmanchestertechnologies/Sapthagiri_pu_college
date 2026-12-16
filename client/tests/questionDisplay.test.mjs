@@ -186,3 +186,30 @@ test('cases / matrices written over several lines inside $...$ or \\[...\\] are 
         assert.doesNotMatch(visible(html), RAW_CODE, text);
     }
 });
+
+// Reported 2026-12-16 (chem_11 9bfde7d0, Lassaigne's test): the caption under Column II printed as item (1) and pushed
+// "White" down to an extra item (5); the caption "(Elements)" under Column I was lost.
+test('a bracketed caption under a column heading goes into the heading, not into the items', () => {
+    const q = {
+        type: 'MATCH_FOLLOWING', q_type: 'mcq_single',
+        questionText: "Match the columns\n\n**Column I**\n(Elements)\nNitrogen\nSulphur\nChlorine\nPhosphorus\n\n**Column II**\n(Colour of precipitate formed in Lassaigne's test)\nYellow\nPrussian blue\nViolet\nWhite",
+        opt_a: 'A-(q), B-(r), C-(p), D-(s)', opt_b: 'A-(r), B-(q), C-(p), D-(s)', opt_c: 'A-(q), B-(r), C-(s), D-(p)', opt_d: 'A-(r), B-(q), C-(s), D-(p)',
+        correct_option: 'C',
+    };
+    const m = buildQuestionPreview(q);
+    assert.equal(m.kind, 'match');
+    assert.deepEqual(m.columns.left.map(c => c.text), ['Nitrogen', 'Sulphur', 'Chlorine', 'Phosphorus']);
+    assert.deepEqual(m.columns.right.map(c => c.text), ['Yellow', 'Prussian blue', 'Violet', 'White']);
+    assert.equal(m.columns.leftTitle, 'Elements');
+    assert.equal(m.columns.rightTitle, "Colour of precipitate formed in Lassaigne's test");
+});
+
+test('a column whose first item is a label like (A) has no caption', () => {
+    const q = { type: 'MATCH_FOLLOWING', questionText: 'Match the following\n\n**Column I**\n(A) Ethanol\n(B) Phenol\n(C) Acetic acid\n(D) Aniline\n\n**Column II**\n(1) Neutral\n(2) Weakly acidic\n(3) Acidic\n(4) Basic',
+        opt_a: 'A-1, B-2, C-3, D-4', opt_b: 'A-2, B-1, C-3, D-4', opt_c: 'A-1, B-3, C-2, D-4', opt_d: 'A-4, B-2, C-3, D-1' };
+    const m = buildQuestionPreview(q);
+    assert.equal(m.columns.leftTitle, '');
+    assert.equal(m.columns.rightTitle, '');
+    assert.deepEqual(m.columns.left.map(c => c.text), ['Ethanol', 'Phenol', 'Acetic acid', 'Aniline']);
+    assert.deepEqual(m.columns.right.map(c => c.text), ['Neutral', 'Weakly acidic', 'Acidic', 'Basic']);
+});

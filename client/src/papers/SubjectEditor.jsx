@@ -4,7 +4,7 @@
 // Every chosen question can be swapped or removed. "Save & go back" stores them and returns to the paper.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Wand2, Search, Plus, Repeat2, Trash2, ArrowUp, ArrowDown, Save, Check, X, Loader2 } from 'lucide-react';
+import { Wand2, Search, Plus, Repeat2, Trash2, ArrowUp, ArrowDown, Save, Check, X, Loader2, Maximize2, Minimize2 } from 'lucide-react';
 import api from '../api';
 import QuestionPreviewCard from '../components/question/QuestionPreviewCard';
 import { loadExam, saveSubject, errorText, questionKey, qid, isNumericalQ, rememberQuestions } from './paperApi';
@@ -12,11 +12,11 @@ import { TopBar, Btn, Loading, ErrorBox, fmtDate } from './ui';
 import SwapDialog from './SwapDialog';
 import Badges from './Badges';
 import { EXAM_TYPES, QUESTION_TYPES, DIFFICULTY_LEVELS, typeKeyOf, levelKeyOf, typeLabel } from './examTypes';
-import MixPanel from './MixPanel';
+import MixPanel, { Stepper, Toggle } from './MixPanel';
 import UsedMark from './UsedMark';
 import { repeatBlock } from './repeatRule';
 import { fetchRepeatRule } from './repeatRuleApi';
-import { mixTooBig } from './mixMath';
+import { mixTooBig, countTotal, planChapterFill } from './mixMath';
 
 const nonZero = (counts) => Object.fromEntries(Object.entries(counts || {}).filter(([, n]) => Number(n) > 0));
 const listParams = { paramsSerializer: { indexes: null } }; // chapter=a&chapter=b (chapter names may contain commas)
@@ -48,6 +48,12 @@ export default function SubjectEditor() {
     const [level, setLevel] = useState(''); // difficulty filter of "Pick by hand"
     const [chapterSearch, setChapterSearch] = useState('');
     const [filling, setFilling] = useState(false);
+    // "How many from each chapter": a number per chosen chapter for auto-fill
+    const [perChapterOn, setPerChapterOn] = useState(false);
+    const [chapterCounts, setChapterCounts] = useState({});
+    // a wider left panel with taller chapter / concept lists (kept for the next visit)
+    const [wide, setWide] = useState(() => { try { return localStorage.getItem('paperPanelWide') === '1'; } catch { return false; } });
+    useEffect(() => { try { localStorage.setItem('paperPanelWide', wide ? '1' : '0'); } catch { /* private mode */ } }, [wide]);
 
     // browse
     const [tab, setTab] = useState('chosen');
@@ -106,10 +112,16 @@ export default function SubjectEditor() {
     const takenIds = useMemo(() => new Set([...usedElsewhere.ids, ...chosen.map(qid)]), [usedElsewhere, chosen]);
     const takenKeys = useMemo(() => new Set([...usedElsewhere.keys, ...chosen.map(questionKey)]), [usedElsewhere, chosen]);
 
-    const conceptOptions = useMemo(() => {
-        const list = (meta.concepts || []).filter(c => chapters.length === 0 || chapters.includes(c.chapter)).map(c => c.name);
-        return [...new Set(list)].filter(n => n && !chapters.includes(n));
-    }, [meta.concepts, chapters]);
+    // the concepts of each chosen chapter, in the chapters' order
+    const conceptGroups = useMemo(() => chapters.map(ch => ({
+        chapter: ch,
+        names: [...new Set((meta.concepts || []).filter(c => c.chapter === ch).map(c => c.name))].filter(n => n && !chapters.includes(n)),
+    })).filter(g => g.names.length > 0), [meta.concepts, chapters]);
+    const conceptOptions = useMemo(() => [...new Set(conceptGroups.flatMap(g => g.names))], [conceptGroups]);
+    // {chapter: [ticked concepts]} - a chosen chapter with no concept ticked gives questions of the whole chapter
+    const chapterConcepts = useMemo(() => Object.fromEntries(conceptGroups
+        .map(g => [g.chapter, g.names.filter(n => concepts.includes(n))]).filter(([, l]) => l.length > 0)), [conceptGroups, concepts]);
+    useEffect(() => { setChapterCounts(cc => Object.fromEntries(Object.entries(cc).filter(([ch]) => chapters.includes(ch)))); }, [chapters]);
     useEffect(() => { setConcepts(cs => cs.filter(c => conceptOptions.includes(c))); }, [conceptOptions]);
 
     const update = (list) => {
@@ -127,20 +139,41 @@ export default function SubjectEditor() {
         if (needMcq + needNum === 0) { setNotice({ kind: 'ok', text: 'Every slot is already filled. Swap or remove a question to change it.' }); return; }
         setFilling(true); setNotice(null);
         try {
-            const res = await api.post('/api/questions/auto-pick', {
+            const ask = (body) => api.post('/api/questions/auto-pick', {
                 subject: subjectName,
                 classLevel,
-                chapters,
                 concepts,
-                typeCounts: !plain && typesOn ? nonZero(typeCounts) : undefined,
-                levelCounts: !plain && levelsOn ? nonZero(levelCounts) : undefined,
+                chapterConcepts,
                 examType: exam.kind,
-                count: needMcq + needNum,
-                numericalCount: needNum,
-                excludeIds: [...takenIds],
-                excludeKeys: [...takenKeys],
                 paperId: id, // this paper's own questions are never blocked by the repeat rule
+                ...body,
             });
+            const types = !plain && typesOn ? nonZero(typeCounts) : undefined;
+            const levels = !plain && levelsOn ? nonZero(levelCounts) : undefined;
+            let res;
+            const usePerChapter = !plain && perChapterOn && countTotal(chapterCounts) > 0;
+            if (usePerChapter) {
+                // one request per chapter given a number; each one never repeats what the earlier ones chose
+                const ids = new Set(takenIds); const keys = new Set(takenKeys);
+                const merged = { questions: [], shortByType: {}, shortByLevel: {}, leftOutByRule: 0, short: [] };
+                const plan = planChapterFill({ chapters, chapterCounts, numericalCount: needNum, typeCounts: types, levelCounts: levels });
+                for (const step of plan) {
+                    const r = await ask({ chapters: [step.chapter], count: step.count, numericalCount: step.numericalCount, typeCounts: step.typeCounts || undefined, levelCounts: step.levelCounts || undefined, excludeIds: [...ids], excludeKeys: [...keys] });
+                    const qs = (r.data.questions || []).filter(q => !ids.has(qid(q)) && !keys.has(questionKey(q)));
+                    qs.forEach(q => { ids.add(qid(q)); keys.add(questionKey(q)); });
+                    merged.questions.push(...qs);
+                    if (qs.length < step.count) merged.short.push(`${step.chapter} (${qs.length} of ${step.count})`);
+                    Object.entries(r.data.shortByType || {}).forEach(([k, n]) => { merged.shortByType[k] = (merged.shortByType[k] || 0) + n; });
+                    Object.entries(r.data.shortByLevel || {}).forEach(([k, n]) => { merged.shortByLevel[k] = (merged.shortByLevel[k] || 0) + n; });
+                    merged.leftOutByRule += r.data.leftOutByRule || 0;
+                    merged.repeatRule = r.data.repeatRule; merged.warning = merged.warning || r.data.warning;
+                }
+                // numericals stay last
+                merged.questions = [...merged.questions.filter(q => !isNumericalQ(q)), ...merged.questions.filter(isNumericalQ)];
+                res = { data: merged };
+            } else {
+                res = await ask({ chapters, typeCounts: types, levelCounts: levels, count: needMcq + needNum, numericalCount: needNum, excludeIds: [...takenIds], excludeKeys: [...takenKeys] });
+            }
             const got = (res.data.questions || []).filter(q => !takenIds.has(qid(q)) && !takenKeys.has(questionKey(q)));
             update([...chosen, ...got]);
             const short = (needMcq + needNum) - got.length;
@@ -150,12 +183,16 @@ export default function SubjectEditor() {
                 ...Object.entries(res.data.shortByLevel || {}).map(([k, n]) => `${n} ${k}`),
             ];
             // the notice button calls auto-fill as the screen is when it is pressed, so the questions added just now are kept
-            const fillRest = short > 0 && !plain && (typesOn || levelsOn) ? { label: 'Fill the rest with any questions', fillRest: true } : null;
+            const fillRest = short > 0 && !plain && (typesOn || levelsOn || usePerChapter) ? { label: 'Fill the rest with any questions', fillRest: true } : null;
             // questions held back by the college's repeat rule, said plainly when they made the paper short
             const ruleNote = short > 0 && res.data.leftOutByRule > 0
                 ? ` ${res.data.leftOutByRule} question${res.data.leftOutByRule === 1 ? ' was' : 's were'} left out because ${res.data.repeatRule === 'never' ? 'they were already used in another paper (the college uses a question only once)' : `they were used in another paper in the last ${res.data.repeatRule} days`}.`
                 : '';
+            const perChapterShort = res.data.short && res.data.short.length ? ` Not enough fresh questions in: ${res.data.short.join(', ')}.` : '';
             if (res.data.warning) setNotice({ kind: 'warn', text: res.data.warning });
+            else if (usePerChapter && got.length > 0) setNotice(short > 0 || perChapterShort
+                ? { kind: 'warn', text: `Added ${got.length}.${perChapterShort}${missing.length ? ` Short of: ${missing.join(', ')}.` : ''}${ruleNote}`, action: fillRest }
+                : { kind: 'ok', text: `Added ${got.length} questions, the number you set for each chapter. Check them, then press “Save & go back”.` });
             else if (got.length === 0) setNotice({ kind: 'warn', text: missing.length ? `Not found in these chapters: ${missing.join(', ')}. Choose more chapters or lower the numbers.` : `No new questions found for these chapters. Choose more chapters or clear the filters and try again.${ruleNote}`, action: fillRest });
             else if (short > 0) setNotice({ kind: 'warn', text: `Added ${got.length}. ${missing.length ? `Not enough in these chapters: ${missing.join(', ')}.` : 'Only these many fresh questions are in the chosen chapters.'} Choose more chapters to fill the other ${short}.${ruleNote}`, action: fillRest });
             else setNotice({ kind: 'ok', text: `Added ${got.length} questions. Check them, then press “Save & go back”.` });
@@ -283,11 +320,17 @@ export default function SubjectEditor() {
                 </div>
             </div>
 
-            <main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-[300px_1fr]">
+            <main className={`mx-auto grid grid-cols-1 gap-5 px-4 py-5 ${wide ? 'max-w-[90rem] lg:grid-cols-[minmax(420px,40%)_1fr]' : 'max-w-6xl lg:grid-cols-[300px_1fr]'}`}>
                 {/* ── left: where questions come from ── */}
-                <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+                <aside className={`space-y-4 lg:sticky lg:top-20 lg:self-start ${wide ? 'lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto' : ''}`}>
                     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                        <h2 className="mb-3 font-bold text-slate-900">Questions from</h2>
+                        <div className="mb-3 flex items-center gap-2">
+                            <h2 className="flex-1 font-bold text-slate-900">Questions from</h2>
+                            <button type="button" onClick={() => setWide(w => !w)} title={wide ? 'Make this panel narrow again' : 'Make this panel wider, with taller chapter and concept lists'}
+                                className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                                {wide ? <><Minimize2 className="h-3.5 w-3.5" />Smaller</> : <><Maximize2 className="h-3.5 w-3.5" />Enlarge</>}
+                            </button>
+                        </div>
 
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Class</p>
                         <div className="mb-4 flex gap-1.5">
@@ -297,12 +340,13 @@ export default function SubjectEditor() {
                             ))}
                         </div>
 
-                        <div className="mb-1 flex items-center justify-between">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Chapters {chapters.length ? `(${chapters.length})` : '(all)'}</p>
+                        <div className="mb-1 flex items-center gap-3">
+                            <p className="flex-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Chapters {chapters.length ? `(${chapters.length})` : '(all)'}</p>
+                            {visibleChapters.some(c => !chapters.includes(c)) && <button onClick={() => setChapters([...new Set([...chapters, ...visibleChapters])])} className="text-xs font-semibold text-indigo-600">Select all</button>}
                             {chapters.length > 0 && <button onClick={() => setChapters([])} className="text-xs font-semibold text-indigo-600">Clear</button>}
                         </div>
                         <input value={chapterSearch} onChange={e => setChapterSearch(e.target.value)} placeholder="Find a chapter" className="mb-2 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400" />
-                        <div className="mb-4 max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 p-1">
+                        <div className={`mb-4 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 p-1 ${wide ? 'max-h-[26rem]' : 'max-h-56'}`}>
                             {metaLoading && <p className="p-2 text-xs text-slate-400">Loading chapters…</p>}
                             {!metaLoading && visibleChapters.length === 0 && <p className="p-2 text-xs text-slate-400">No chapters found.</p>}
                             {visibleChapters.map(c => (
@@ -315,19 +359,54 @@ export default function SubjectEditor() {
 
                         {conceptOptions.length > 0 && chapters.length > 0 && (
                             <>
-                                <div className="mb-1 flex items-center justify-between">
-                                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Concepts {concepts.length ? `(${concepts.length})` : '(all)'}</p>
+                                <div className="mb-1 flex items-center gap-3">
+                                    <p className="flex-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Concepts {concepts.length ? `(${concepts.length})` : '(all)'}</p>
+                                    {conceptOptions.some(c => !concepts.includes(c)) && <button onClick={() => setConcepts(conceptOptions)} className="text-xs font-semibold text-indigo-600">Select all</button>}
                                     {concepts.length > 0 && <button onClick={() => setConcepts([])} className="text-xs font-semibold text-indigo-600">Clear</button>}
                                 </div>
-                                <div className="mb-4 max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 p-1">
-                                    {conceptOptions.map(c => (
-                                        <label key={c} className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-sm ${concepts.includes(c) ? 'bg-indigo-50 text-indigo-800' : 'text-slate-700 hover:bg-slate-50'}`}>
-                                            <input type="checkbox" checked={concepts.includes(c)} onChange={() => toggle(concepts, setConcepts, c)} className="mt-0.5 accent-indigo-600" />
-                                            <span>{c}</span>
-                                        </label>
-                                    ))}
+                                <p className="mb-1 text-[11px] text-slate-500">A chapter with no concept ticked gives questions from the whole chapter.</p>
+                                <div className={`mb-4 overflow-y-auto rounded-lg border border-slate-100 p-1 ${wide ? 'max-h-[26rem]' : 'max-h-56'}`}>
+                                    {conceptGroups.map(g => {
+                                        const allOn = g.names.every(n => concepts.includes(n));
+                                        return (
+                                            <div key={g.chapter} className="mb-1">
+                                                <div className="flex items-center gap-2 px-2 pt-1">
+                                                    <span className="flex-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">{g.chapter}</span>
+                                                    <button onClick={() => setConcepts(allOn ? concepts.filter(c => !g.names.includes(c)) : [...new Set([...concepts, ...g.names])])} className="text-[11px] font-semibold text-indigo-600">{allOn ? 'Clear' : 'Select all'}</button>
+                                                </div>
+                                                {g.names.map(c => (
+                                                    <label key={c} className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-sm ${concepts.includes(c) ? 'bg-indigo-50 text-indigo-800' : 'text-slate-700 hover:bg-slate-50'}`}>
+                                                        <input type="checkbox" checked={concepts.includes(c)} onChange={() => toggle(concepts, setConcepts, c)} className="mt-0.5 accent-indigo-600" />
+                                                        <span>{c}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </>
+                        )}
+
+                        {chapters.length > 0 && (
+                            <div className="mb-4">
+                                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Questions from each chapter</p>
+                                <Toggle on={perChapterOn} onChange={setPerChapterOn} offLabel="Spread evenly" onLabel="Choose how many" />
+                                {perChapterOn && (
+                                    <div className="rounded-lg border border-slate-100 p-2">
+                                        {chapters.map(ch => (
+                                            <div key={ch} className="flex items-center justify-between gap-2 py-1">
+                                                <span className="min-w-0 text-sm text-slate-700">{ch}{chapterConcepts[ch] ? <span className="block text-[11px] text-slate-400">{chapterConcepts[ch].length} concept{chapterConcepts[ch].length === 1 ? '' : 's'} ticked</span> : null}</span>
+                                                <Stepper value={chapterCounts[ch]} max={roomOther + roomNum} onChange={v => setChapterCounts({ ...chapterCounts, [ch]: v })} />
+                                            </div>
+                                        ))}
+                                        {(() => {
+                                            const used = countTotal(chapterCounts); const room = roomOther + roomNum;
+                                            if (used > room) return <p className="mt-2 text-xs font-semibold text-rose-600">That is {used - room} more than the {room} empty slot{room === 1 ? '' : 's'}. Lower a number.</p>;
+                                            return <p className="mt-2 text-xs text-slate-500">{used} of {room} empty slot{room === 1 ? '' : 's'} set{used < room ? ` · auto-fill adds only these ${used}` : ''}</p>;
+                                        })()}
+                                    </div>
+                                )}
+                            </div>
                         )}
 
                         <MixPanel
@@ -336,9 +415,16 @@ export default function SubjectEditor() {
                             roomOther={roomOther} roomNum={roomNum} roomAll={roomOther + roomNum}
                         />
 
-                        <Btn onClick={() => autoFill(false)} busy={filling} disabled={full || tooBig} className="w-full py-3">
-                            <Wand2 className="h-4 w-4" /> {full ? 'All slots filled' : `Auto-fill ${sub.count - chosen.length} question${sub.count - chosen.length === 1 ? '' : 's'}`}
-                        </Btn>
+                        {(() => {
+                            const perCh = perChapterOn && countTotal(chapterCounts) > 0;
+                            const n = perCh ? countTotal(chapterCounts) : sub.count - chosen.length;
+                            const over = perCh && n > roomOther + roomNum;
+                            return (
+                                <Btn onClick={() => autoFill(false)} busy={filling} disabled={full || tooBig || over} className="w-full py-3">
+                                    <Wand2 className="h-4 w-4" /> {full ? 'All slots filled' : `Auto-fill ${n} question${n === 1 ? '' : 's'}${perCh ? ' from the chapters' : ''}`}
+                                </Btn>
+                            );
+                        })()}
                         <p className="mt-2 text-xs text-slate-500">Auto-fill never repeats a question and prefers questions not used in earlier papers.</p>
                     </section>
                 </aside>
@@ -459,6 +545,7 @@ export default function SubjectEditor() {
                     examType={exam.kind}
                     optionStyle={optionStyle}
                     chapterList={meta.chapters}
+                    conceptList={meta.concepts}
                     takenIds={takenIds}
                     takenKeys={takenKeys}
                     onPick={(q) => replaceAt(swapIndex, q)}

@@ -238,8 +238,18 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
         const examType = String(b.examType || '').toUpperCase();
         const levels = (Array.isArray(b.levels) ? b.levels : []).map(l => String(l).toLowerCase()).filter(l => ['easy', 'medium', 'hard'].includes(l));
 
+        // chapterConcepts {chapter: [concepts]}: the concepts ticked in each chapter; a chosen chapter with none ticked gives
+        // questions of the whole chapter. Without it, `concepts` applies to every chapter (older screens).
+        const chapterConcepts = {};
+        if (b.chapterConcepts && typeof b.chapterConcepts === 'object') {
+            for (const [ch, list] of Object.entries(b.chapterConcepts).slice(0, 80)) {
+                const names = (Array.isArray(list) ? list : []).map(String).filter(Boolean).slice(0, 200);
+                if (names.length) chapterConcepts[String(ch)] = names;
+            }
+        }
+        const byChapter = Object.keys(chapterConcepts).length > 0;
         const base = { subject, classes: klass, strictClass: Boolean(klass), randomOrder: true, excludeIds };
-        if (concepts.length) base.concept = concepts;
+        if (concepts.length && !byChapter) base.concept = concepts;
         if (levels.length) base.level = levels;
         const examTag = examType === 'JEE' || examType === 'NEET' ? examType : 'ANY';
 
@@ -253,6 +263,7 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
                 const part = await Promise.all(chapterList.slice(i, i + 4).map(async ch => {
                     const filters = { ...base, ...extra };
                     if (ch) filters.chapter = [ch];
+                    if (ch && chapterConcepts[ch]) filters.concept = chapterConcepts[ch];
                     const r = await supabaseQuestions.getQuestions(filters, 1, size);
                     if (r.dbError && ch) failed.push(ch);
                     return r.questions || [];
@@ -290,6 +301,18 @@ router.post('/auto-pick', [auth, checkRole(['admin', 'teacher'])], async (req, r
             const wanted = new Set(chapters.map(c => canonicalizeChapter(c).toLowerCase()));
             candidates = candidates.filter(q => wanted.has(String(q.chapter || '').toLowerCase()));
         }
+        // only the exact concepts ticked (in the chapters where some were ticked)
+        const conceptOk = (() => {
+            const low = (x) => String(x || '').trim().toLowerCase();
+            if (byChapter) {
+                const { canonicalizeChapter } = require('../config/subjectDatabases');
+                const map = new Map(Object.entries(chapterConcepts).map(([ch, list]) => [low(canonicalizeChapter(ch)), new Set(list.map(low))]));
+                return (q) => { const set = map.get(low(q.chapter)); return !set || set.has(low(q.concept)); };
+            }
+            if (concepts.length) { const set = new Set(concepts.map(low)); return (q) => set.has(low(q.concept)); }
+            return null;
+        })();
+        if (conceptOk) candidates = candidates.filter(conceptOk);
 
         // the college's repeat rule: questions used in another paper too recently (or ever, for "never") are left out
         const repeat = require('../services/questionRepeat');

@@ -114,7 +114,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
             )}
             {m.columns && (
                 <table className="pq-match">
-                    <thead><tr><th colSpan={2}>Column I</th><th colSpan={2}>Column II</th></tr></thead>
+                    <thead><tr><th colSpan={2}>Column I{m.columns.leftTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.leftTitle})</span> : null}</th><th colSpan={2}>Column II{m.columns.rightTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.rightTitle})</span> : null}</th></tr></thead>
                     <tbody>
                         {Array.from({ length: Math.max(m.columns.left.length, m.columns.right.length) }).map((_, i) => {
                             const l = m.columns.left[i]; const r = m.columns.right[i];

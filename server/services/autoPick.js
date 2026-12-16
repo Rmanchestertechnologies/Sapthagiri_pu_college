@@ -110,8 +110,9 @@ function cleanCounts(map, keys) {
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
 /**
- * typeCounts  {MCQ: 10, ASSERTION_REASON: 5, ...} - how many of each type among the non-numerical questions; the rest
- *             (count - numericalCount - total of typeCounts) may be any type.
+ * typeCounts  {MCQ: 10, ASSERTION_REASON: 5, ...} - exactly how many of each type among the non-numerical questions; the
+ *             rest (count - numericalCount - total of typeCounts) is of the types NOT asked for by number, so a type asked
+ *             for never comes more often than asked (when every type is given a number, the rest may be any type).
  * levelCounts {easy: 5, medium: 10, hard: 10} - how many of each difficulty among all the questions; the rest may be any level.
  */
 function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapters = [], excludeIds = [], excludeKeys = [], typeCounts, levelCounts, seed } = {}) {
@@ -157,6 +158,8 @@ function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapter
     let anyType = want - wantNum - typeTotal;
     let anyLevel = want - levelTotal;
     let numLeft = wantNum;
+    // the open slots never take a type asked for by number (the teacher gets exactly that many), unless every type was
+    const restExcludes = (t) => typeAsked[t] !== undefined && Object.keys(typeAsked).length < TYPES.length;
 
     // Takes q if a type slot and a level slot are open for it (a slot asked for by name is used before an "any" slot).
     const take = (q) => {
@@ -164,7 +167,7 @@ function pickQuestions({ candidates = [], count = 0, numericalCount = 0, chapter
         const l = levelOf(q);
         let typeSlot;
         if (t === 'NUMERICAL') typeSlot = numLeft > 0 ? 'num' : null;
-        else typeSlot = typeLeft[t] > 0 ? t : (anyType > 0 ? 'any' : null);
+        else typeSlot = typeLeft[t] > 0 ? t : (anyType > 0 && !restExcludes(t) ? 'any' : null);
         if (!typeSlot) return false;
         const levelSlot = levelLeft[l] > 0 ? l : (anyLevel > 0 ? 'any' : null);
         if (!levelSlot) return false;
