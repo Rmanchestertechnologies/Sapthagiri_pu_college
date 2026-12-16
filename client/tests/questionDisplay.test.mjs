@@ -213,3 +213,18 @@ test('a column whose first item is a label like (A) has no caption', () => {
     assert.deepEqual(m.columns.left.map(c => c.text), ['Ethanol', 'Phenol', 'Acetic acid', 'Aniline']);
     assert.deepEqual(m.columns.right.map(c => c.text), ['Neutral', 'Weakly acidic', 'Acidic', 'Basic']);
 });
+
+// Reported 2026-12-17: stored column lists whose first items are captions printed "(A) (Species)" and "(1) (Geometry/Shape)".
+test('a caption that is the first item of a stored column list goes into the heading', () => {
+    const q = {
+        type: 'MATCH_FOLLOWING', questionText: 'Match List-I with List-II: Choose the correct answer from the options given below:',
+        column_a: ['(Species)', 'H_3O^+', 'Acetylide anion', 'NH_3', 'ClO_2^-'],
+        column_b: ['(Geometry/Shape)', 'Tetrahedral', 'Linear', 'Pyramidal', 'Bent'],
+        opt_a: 'A-(3), B-(2), C-(1), D-(4)', opt_b: 'A-(3), B-(4), C-(1), D-(2)', opt_c: 'A-(1), B-(2), C-(3), D-(4)', opt_d: 'A-(2), B-(3), C-(4), D-(1)',
+    };
+    const m = buildQuestionPreview(q);
+    assert.equal(m.columns.leftTitle, 'Species');
+    assert.equal(m.columns.rightTitle, 'Geometry/Shape');
+    assert.equal(m.columns.left.length, 4);
+    assert.equal(m.columns.right[0].text, 'Tetrahedral');
+});

@@ -116,6 +116,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
             )}
             {m.columns && (
                 <table className="pq-match">
+                    <colgroup><col className="pq-mlc" /><col /><col className="pq-mlc" /><col /></colgroup>
                     <thead><tr><th colSpan={2}>Column I{m.columns.leftTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.leftTitle})</span> : null}</th><th colSpan={2}>Column II{m.columns.rightTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.rightTitle})</span> : null}</th></tr></thead>
                     <tbody>
                         {Array.from({ length: Math.max(m.columns.left.length, m.columns.right.length) }).map((_, i) => {
@@ -223,10 +224,16 @@ const PRINT_CSS = `
 .pq-statements { margin: 0.6mm 0 1mm; }
 .pq-stmt { display: flex; gap: 1.6mm; margin-bottom: 0.5mm; }
 .pq-stmt-l { flex-shrink: 0; }
-.pq-match { width: 100%; border-collapse: collapse; margin: 0.8mm 0 1mm; font-size: 0.9em; line-height: 1.25; }
-.pq-match th, .pq-match td { border: 0.3mm solid #444; padding: 0.4mm 1mm; text-align: left; vertical-align: top; }
-.pq-match th { background: #f1f1f1; }
-.pq-ml { width: 5.5mm; text-align: center !important; font-weight: 700; padding-left: 0 !important; padding-right: 0 !important; }
+/* Match table: the frame is drawn inside the table (separate borders, box-sizing), so no edge falls outside the question's
+   box and gets clipped (the bottom and side lines went missing with border-collapse). A full grid: a line between every
+   row and every column (labels in their own column), each cell drawing only its right and bottom line so none doubles. */
+.pq-match { width: 100%; box-sizing: border-box; border-collapse: separate; border-spacing: 0; border: 0.3mm solid #333; margin: 1mm 0 1.4mm; font-size: 0.9em; line-height: 1.3; table-layout: fixed; }
+.pq-match th, .pq-match td { border: 0; border-right: 0.25mm solid #333; border-bottom: 0.25mm solid #333; padding: 0.7mm 1.2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.pq-match th:last-child, .pq-match td:last-child { border-right: 0; }
+.pq-match tbody tr:last-child td { border-bottom: 0; }
+.pq-match th { background: #f1f1f1; font-weight: 700; }
+.pq-match td.pq-ml { text-align: center; font-weight: 700; padding: 0.7mm 0; white-space: nowrap; }
+.pq-match col.pq-mlc { width: 8.5mm; }
 .pq-fig { margin: 1mm 0 1.4mm; }
 .pq-fig.side { margin: 0.5mm 0 1mm; flex-shrink: 0; }
 .pq-opts { display: grid; column-gap: 3mm; row-gap: 0.8mm; }

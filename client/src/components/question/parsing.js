@@ -227,6 +227,25 @@ export function mergeContinuationItems(items) {
     return merged;
 }
 
+/** A column's first item that is only a caption in brackets - "(Species)", "(Geometry/Shape)" - not a label like "(A)". */
+const CAPTION_ITEM = /^\s*[([]([^()[\]\n]{2,140})[)\]]\s*$/;
+const LABEL_ONLY = /^(?:[A-Ea-e1-9]|i{1,4}|iv|v|vi{0,3}|ix|x|[p-tP-T])$/;
+function splitCaption(items) {
+    const first = String(items[0] ?? '').replace(/^\*+|\*+$/g, '');
+    const m = first.match(CAPTION_ITEM);
+    if (!m || LABEL_ONLY.test(m[1].trim()) || items.length < 3) return ['', items];
+    return [m[1].trim(), items.slice(1)];
+}
+
+/** Rows and column captions from two lists of items (a leading "(Caption)" item goes to the heading). */
+function pairsFromLists(left, right) {
+    const [leftTitle, l] = splitCaption(left);
+    const [rightTitle, r] = splitCaption(right);
+    const pairs = [];
+    for (let i = 0; i < Math.max(l.length, r.length); i++) pairs.push({ left: l[i] || '', right: r[i] || '' });
+    return { pairs, titles: { left: leftTitle, right: rightTitle } };
+}
+
 /** Parse match the following from text when matchPairs array is empty */
 export function parseMatchFromText(q) {
     let rawText = q.questionText || q.question || '';
@@ -238,41 +257,27 @@ export function parseMatchFromText(q) {
         let rightItems = q.matchPairs.map(p => p.right || '').filter(Boolean);
         leftItems = mergeContinuationItems(leftItems);
         rightItems = mergeContinuationItems(rightItems);
-        const maxL = Math.max(leftItems.length, rightItems.length);
-        const pairs = [];
-        for (let i = 0; i < maxL; i++) {
-            pairs.push({
-                left: leftItems[i] || '',
-                right: rightItems[i] || ''
-            });
-        }
+        const { pairs, titles } = pairsFromLists(leftItems, rightItems);
         // cut only at a column heading that starts a line, so "Match the laws in Column I with Column II." stays whole
         let intro = cleanQuestionText(rawText)
             .replace(/(?:^|\n)\s*(?:\*\*)?(?:Column|List)\s*[-:]?\s*(?:I|1|A)\b[\s\S]*$/i, '')
             .trim();
         return {
             introText: intro || 'Match Column I with Column II:',
-            pairs
+            pairs,
+            titles,
         };
     }
     if (Array.isArray(q.column_a) && q.column_a.length >= 2 && Array.isArray(q.column_b) && q.column_b.length >= 2) {
-        const leftItems = mergeContinuationItems(q.column_a);
-        const rightItems = mergeContinuationItems(q.column_b);
-        const maxL = Math.max(leftItems.length, rightItems.length);
-        const pairs = [];
-        for (let i = 0; i < maxL; i++) {
-            pairs.push({
-                left: leftItems[i] || '',
-                right: rightItems[i] || ''
-            });
-        }
+        const { pairs, titles } = pairsFromLists(mergeContinuationItems(q.column_a), mergeContinuationItems(q.column_b));
         // cut only at a column heading that starts a line, so "Match the laws in Column I with Column II." stays whole
         let intro = cleanQuestionText(rawText)
             .replace(/(?:^|\n)\s*(?:\*\*)?(?:Column|List)\s*[-:]?\s*(?:I|1|A)\b[\s\S]*$/i, '')
             .trim();
         return {
             introText: intro || 'Match Column I with Column II:',
-            pairs
+            pairs,
+            titles,
         };
     }
 
@@ -448,8 +453,11 @@ export function parseMatchFromText(q) {
         return [];
     };
 
-    const leftItems = extractItems(rawCol1, true);
-    const rightItems = extractItems(rawCol2, false, leftItems.length);
+    let leftItems = extractItems(rawCol1, true);
+    let rightItems = extractItems(rawCol2, false, leftItems.length);
+    // a caption the line rule above missed (written on the heading's line, or split by markers) is still a caption
+    if (!leftTitle) [leftTitle, leftItems] = splitCaption(leftItems);
+    if (!rightTitle) [rightTitle, rightItems] = splitCaption(rightItems);
 
     if (leftItems.length >= 2 && rightItems.length >= 2) {
         const maxLen = Math.max(leftItems.length, rightItems.length);
