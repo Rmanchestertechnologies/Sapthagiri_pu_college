@@ -102,6 +102,18 @@ function safeRenderKatex(rawMath, displayMode = false) {
     if (!rawMath) return '';
     const math = normalizeEquation(rawMath);
 
+    // A display line ($$...$$) is set in display style but as inline maths inside its own centred line, so a line wider than
+    // the column (a printed column is narrow) wraps after "=", "+", "→" ... like text instead of being cut off behind a
+    // scroll bar. KaTeX's display mode never wraps. Only when the inline form fails (e.g. \tag) is display mode used.
+    if (displayMode) {
+        try {
+            const wrapped = katex.renderToString(`\\displaystyle ${math}`, { displayMode: false, throwOnError: true, output: 'html' });
+            return `<span class="katex-display math-wrap">${wrapped}</span>`;
+        } catch {
+            // fall through to display mode
+        }
+    }
+
     try {
         const rendered = katex.renderToString(math, {
             displayMode,
@@ -175,7 +187,9 @@ export function processMathOnly(text) {
     };
 
     // Render display math: $$...$$
-    result = result.replace(/\$\$([\s\S]*?)\$\$/g, (_match, math) => saveMath(math, true));
+    // (a display line is its own line already, so the line breaks typed around it - "data :\n$$...$$\n" - are dropped;
+    // kept, they printed as an empty line above and below every equation)
+    result = result.replace(/[ \t]*\n?[ \t]*\$\$([\s\S]*?)\$\$[ \t]*\n?/g, (_match, math) => saveMath(math, true));
 
     // A single "$" left unclosed (a typo in the source, e.g. "for some $c\in(0,5)," with no closing $) used to pair with a "$" in a
     // LATER equation, so the inline maths swallowed the display blocks already rendered and the whole text fell back to plain
@@ -192,10 +206,10 @@ export function processMathOnly(text) {
     // Render inline math: $...$ (never across a block that was already rendered)
     result = result.replace(/\$((?:(?!___MATH_BLOCK_)[\s\S])+?)\$/g, (_match, math) => saveMath(math, false));
 
-    // Maths typed without any $ ("3^{x-1} + 3^{-x-1}", "(-b)^{1/(n+1)}", "H_{2}O", and plain "x^2+k", "27c^3", "e^x", "I_n"):
+    // Maths typed without any $ ("3^{x-1} + 3^{-x-1}", "(-b)^{1/(n+1)}", "[Z]^{1/2}", "H_{2}O", and plain "x^2+k", "27c^3", "e^x", "I_n"):
     // wrap each power / subscript term. A bare ^ / _ takes a number or ONE letter, as LaTeX does ("x^ny" is x to the n, then y).
     result = result.split(BLOCK).map((chunk, i) => (i % 2 === 1 ? chunk : chunk.replace(
-        /(?:\((?:[^()]|\([^()]*\)){1,40}\)|[A-Za-z0-9.Ͱ-Ͽ√°]+)(?:[\^_](?:\{(?:[^{}]|\{[^{}]*\})+\}|-?[0-9]+(?:\.[0-9]+)?(?![A-Za-z_])|[A-Za-z](?![A-Za-z0-9_])|[+-](?![A-Za-z0-9({\\])))+/g,
+        /(?:\((?:[^()]|\([^()]*\)){1,40}\)|\[[^[\]$\n]{1,40}\]|[A-Za-z0-9.Ͱ-Ͽ√°]+)(?:[\^_](?:\{(?:[^{}]|\{[^{}]*\})+\}|-?[0-9]+(?:\.[0-9]+)?(?![A-Za-z_])|[A-Za-z](?![A-Za-z0-9_])|[+-](?![A-Za-z0-9({\\])))+/g,
         (term) => saveMath(term, false),
     ))).join('');
 

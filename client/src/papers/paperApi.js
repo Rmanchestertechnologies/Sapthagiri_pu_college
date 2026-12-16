@@ -3,6 +3,7 @@
 // metadata.simple keeps the pattern (subjects, counts, marks) the teacher chose.
 import api from '../api';
 import { EXAM_TYPES } from './examTypes';
+import { legacyExam } from './legacyPaper';
 
 export const FLOW = 'simple-v1';
 
@@ -23,12 +24,12 @@ export function isNumericalQ(q) {
     return t.includes('NUMERICAL') || t.includes('INTEGER');
 }
 
-/** The exam as the screens use it, read from a paper row. Returns null for papers made by the old wizard. */
+/** The exam as the screens use it, read from a paper row. Papers made by the old wizard are read too (legacyPaper.js). */
 export function toExam(paper) {
     if (!paper) return null;
     const meta = paper.metadata || {};
     const simple = meta.simple;
-    if (!simple || meta.flow !== FLOW) return null;
+    if (!simple || meta.flow !== FLOW) return legacyExam(paper);
     const sections = Array.isArray(paper.sections) ? paper.sections : [];
     const subjects = (simple.subjects || []).map(s => {
         const sec = sections.find(x => String(x.subject).toLowerCase() === String(s.name).toLowerCase());
@@ -132,15 +133,19 @@ function fetchQuestions(ids) {
 export async function loadExam(id) {
     let res = await api.get(`/api/papers/${id}`, { params: { light: 'true' } });
     let exam = toExam(res.data);
-    if (!exam) throw new Error('This paper was made with the old paper wizard and cannot be opened here.');
+    if (!exam) throw new Error('This paper has no questions.');
     const ids = exam.subjects.flatMap(s => s.ids);
     try {
         await fetchQuestions(ids);
+        // an old-wizard paper can hold questions that are not in the bank (kept whole in the paper): read them from it
+        if (exam.legacy && ids.some(x => !questionCache.has(x))) throw new Error('missing');
     } catch {
         // the quick way failed: load the paper with all its questions in one go
         res = await api.get(`/api/papers/${id}`);
-        exam = toExam(res.data) || exam;
-        rememberQuestions(Array.isArray(res.data.questions) ? res.data.questions : []);
+        if (!exam.legacy) exam = toExam(res.data) || exam;
+        const kept = Array.isArray(res.data.questions) ? res.data.questions : [];
+        // (an old paper's stored copy only fills the gaps: the bank's own copy of a question stays the one shown)
+        rememberQuestions(exam.legacy ? kept.filter(q => q && typeof q === 'object' && !questionCache.has(qid(q))) : kept);
     }
     const byId = new Map();
     ids.forEach(x => { const q = questionCache.get(x); if (q) byId.set(x, q); });

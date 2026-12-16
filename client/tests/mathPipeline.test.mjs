@@ -79,3 +79,28 @@ test('*Species name* becomes italic, maths asterisks stay as they are', async ()
     assert.equal(tokenizeMarkdown('**bold** and *it*'), '<strong>bold</strong> and <em>it</em>');
     assert.equal(tokenizeMarkdown('A* and B* are excited states'), 'A* and B* are excited states');
 });
+
+// Reported 2026-12-16 (JEE Main 2026 PYQ, C-H bond enthalpy): a $$ line wider than the printed column was cut off behind a
+// scroll bar ("... = Y kJ m"), and every $$ line had an empty line above and below it.
+test('a display line wraps (no scroll bar) and leaves no empty lines around it', () => {
+    const html = processMathOnly('Consider the following data :\n$$\n\\text{Enthalpy of sublimation of graphite} = Y\\ kJ\\,mol^{-1}\n$$\nThe bond enthalpy of C–H bond is given by :');
+    assert.match(html, /class="katex-display math-wrap"/);
+    assert.doesNotMatch(html, /katex-error/);
+    assert.doesNotMatch(html, /\n/, 'no line break left around the display line');
+    assert.match(html, /^Consider the following data :<span class="katex-display math-wrap">/);
+    assert.match(html, /<\/span>The bond enthalpy/);
+    assert.match(html, /−/, 'the minus of mol^-1 is there');
+});
+
+test('a display line KaTeX cannot set inline (\\tag) still renders in display mode', () => {
+    const html = processMathOnly('$$x = 1 \\tag{1}$$');
+    assert.doesNotMatch(html, /katex-error/);
+    assert.match(html, /katex-display/);
+});
+
+test('a power after a bracket typed without $ is typeset ("rate = k[Y][Z]^{1/2}")', () => {
+    const html = processMathOnly('The slow step sets the rate law: rate = k[Y][Z]^{1/2}. Doubling [Z] multiplies the rate.');
+    assert.doesNotMatch(html.replace(/<span class="katex[\s\S]*<\/span>/g, ''), /\^\{/);
+    assert.doesNotMatch(html, /katex-error/);
+    assert.match(html, /Doubling \[Z\] multiplies/, 'a bracket with no power stays text');
+});

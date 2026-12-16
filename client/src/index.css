@@ -56,8 +56,25 @@ body {
   font-size: 1em !important;
   margin: 0.3em 0 !important;
   max-width: 100% !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  /* no scroll bar under an equation: a wide display line wraps instead (math-wrap, utils/mathPipeline.js) */
+  overflow: visible !important;
+}
+
+/* KaTeX draws the minus, plus and fraction signs as hairlines; in small sizes (powers like mol^-1, 10^-10) they faded
+   out on a monitor or projector. A slight outline on screen keeps every sign visible (print is sharp enough without). */
+@media screen {
+  .katex .mbin, .katex .mrel, .katex .mord, .katex .mop, .katex .mpunct { -webkit-text-stroke: 0.3px currentColor; }
+}
+
+/* a display line rendered by mathPipeline as display-style inline maths: centred, and it wraps after = + → like text */
+.katex-display.math-wrap {
+  display: block !important;
+  text-align: center !important;
+}
+.katex-display.math-wrap > .katex {
+  display: inline !important;
+  white-space: normal !important;
+  text-align: center;
 }
 
 .katex {

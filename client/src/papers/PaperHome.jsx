@@ -1,10 +1,10 @@
 // The main window: the teacher's papers.
 //   - Unfinished papers first, each with a "Continue" button that opens the subject still to be filled.
 //   - Then folders, like on a computer: NEET, JEE, CET, Assignments. A folder lists its papers newest first; papers whose
-//     exam date has passed are kept apart at the bottom ("Exam over").
+//     exam date has passed are kept apart at the bottom ("Exam over"). Papers made with the old wizard are in the same
+//     folders (legacyPaper.js), below the newer ones as they are older.
 //   - A filter (exam, status) and a search at the top right; while filtering, the matching papers are listed directly.
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { AuthContext } from '../context/AuthContext';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search, FileText, CalendarDays, Folder, FolderOpen, ChevronRight, PlayCircle, Clock, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { listExams, errorText } from './paperApi';
@@ -28,6 +28,7 @@ function PaperRow({ e, onOpen }) {
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
                     {e.examDate && <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{fmtDate(e.examDate)}</span>}
+                    {e.legacy && e.updatedAt && <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />Made {fmtDate(e.updatedAt)}</span>}
                     <span>{e.subjects.map(s => `${s.name} ${Math.min(s.ids.length, s.count)}/${s.count}`).join(' · ')}</span>
                 </div>
             </div>
@@ -40,9 +41,6 @@ function PaperRow({ e, onOpen }) {
 
 export default function PaperHome() {
     const navigate = useNavigate();
-    const { user } = useContext(AuthContext);
-    // papers made with the old screens (before the new paper maker) are kept on their own page
-    const olderPath = user?.role === 'admin' ? '/admin/dashboard/older-papers' : '/teacher/dashboard/saved-papers';
     const [exams, setExams] = useState(null);
     const [error, setError] = useState('');
     const [kind, setKind] = useState('ALL');
@@ -195,11 +193,6 @@ export default function PaperHome() {
                         <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" />No unfinished papers.</p>
                     )}
                 </>
-            )}
-            {exams && (
-                <p className="text-xs text-slate-500">
-                    Papers made before these screens are in <button type="button" onClick={() => navigate(olderPath)} className="font-semibold text-indigo-600 underline">older papers</button>.
-                </p>
             )}
         </div>
     );
