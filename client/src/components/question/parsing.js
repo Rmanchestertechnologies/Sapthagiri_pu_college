@@ -53,6 +53,8 @@ export function parseAssertionReason(q) {
 export function cleanQuestionText(text, q = null) {
     if (!text) return '';
     let str = String(text);
+    // Typing leftovers: a cut-off "Question:" before the text ("uestion:") and a bracket opened on a last line of its own
+    str = str.replace(/^\s*(?:q?uestion|estion)\s*:\s*/i, '').replace(/\n\s*[([]\s*$/, '');
     // Auto-repair corrupted OCR unit tokens e.g. 1 fracA} -> 1 A, fracHz,} -> Hz,
     str = str.replace(/([0-9\.\s]+)frac([A-Za-z]+)\}/g, '$1 $2');
     // Only the damaged forms: "fracA}" / "frac A}" with no backslash in front, or "\fracA}" glued together. A real

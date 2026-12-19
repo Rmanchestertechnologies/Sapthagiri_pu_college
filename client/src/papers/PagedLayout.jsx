@@ -1,7 +1,8 @@
 // Lays a paper out on real A4 pages: every block is measured, then the left column is filled, then the right column, then
 // the next page. A subject heading spans both columns; when a subject ends half-way down a page its questions are shared
-// evenly between the two columns before the next subject starts. A long question may continue in the next column, cut
-// only between two lines (lineBreaks below), never through a line, formula, picture or option.
+// evenly between the two columns before the next subject starts. Questions stay whole; only where that would leave a very
+// large gap does one continue in the next column, cut between two lines (lineBreaks below) - never through a line, formula,
+// option or match table, and never between its text and its picture or table. Small gaps are shared out between the questions.
 // When a question with a picture is a little too tall for the room left in a column, its picture is drawn smaller so the
 // question still fits there (no large empty gaps). The screen shows exactly these pages and printing prints exactly these
 // pages, so the preview is the paper.
@@ -10,6 +11,7 @@ import { pack } from './pagePacking.js';
 
 const MM = 96 / 25.4; // CSS px per millimetre
 export const PAGE = { widthMm: 188, heightMm: 270, gapMm: 7, footerMm: 6 }; // content area inside @page margins of 12 x 11 mm
+const MAX_SPREAD_MM = 6; // a small gap at the end of a column is shared out: at most this much extra between two questions
 const MIN_FIG_MM = 22; // a picture is never drawn smaller than this to make a question fit
 
 /**
@@ -29,16 +31,24 @@ function pictureInfo(el) {
     return { figPx, side, main, cut: Math.max(0, cut - 2) };
 }
 
-// Parts of a question that must never be cut through: a picture, a formula piece, an option, a row of a match table.
-const ATOMS = 'img, svg, .pq-fig, .pq-opt, .pq-match tr, .pq-num, .katex .base, .katex-display:not(.math-wrap), .resizable-diagram-wrap';
+// Parts of a question that must never be cut through: a picture, a formula piece, an option, a match table.
+const KEEP_OPTS_MM = 60; // options no taller than this stay together
+const ATOMS = 'img, svg, .pq-fig, .pq-opt, .pq-match, .pq-num, .pq-key, .katex .base, .katex-display:not(.math-wrap), .resizable-diagram-wrap';
 
 /**
  * Heights (px from the top of a measured question) where it can be cut between two lines: every line of text and every
  * atom (ATOMS) is a box, and a cut is allowed in the gap below one box where no box is crossed. Returned ascending.
+ * A question with a picture or a match table is cut only below it: its text and its picture are read together.
  */
 function lineBreaks(el) {
     const top = el.getBoundingClientRect().top;
     const boxes = [];
+    // short options are one piece: "(a)" is never left alone with (b) (c) (d) in the next column
+    el.querySelectorAll('.pq-opts').forEach(o => {
+        const r = o.getBoundingClientRect();
+        if (r.height <= KEEP_OPTS_MM * MM) boxes.push([r.top - top, r.bottom - top]);
+    });
+    const together = Math.max(0, ...[...el.querySelectorAll('.pq-fig, .pq-match')].map(x => x.getBoundingClientRect().bottom - top));
     el.querySelectorAll(ATOMS).forEach(a => {
         if (a.parentElement && a.parentElement.closest(ATOMS)) return; // inside a bigger atom
         const r = a.getBoundingClientRect();
@@ -59,6 +69,7 @@ function lineBreaks(el) {
         const next = boxes.reduce((m, [t]) => (t >= bottom - 0.5 && t < m ? t : m), Infinity);
         if (!Number.isFinite(next)) return;
         const y = (bottom + Math.max(bottom, next)) / 2;
+        if (y < together) return;
         if (boxes.some(([t, b]) => t < y - 0.5 && b > y + 0.5)) return;
         out.push(Math.round(y * 10) / 10);
     });
@@ -68,6 +79,7 @@ function lineBreaks(el) {
 export default function PagedLayout({
     top, blocks, twoCol, fontSizePt, lineHeight = 1.38, fontFamily, renderBlock, footer, layoutKey = '', autoFit = true, watermark = null,
     onOptionsOverflow = null,
+    onWideMath = null, // ([block key, scale]): a formula in its text is wider than its place (1), or its match table is wider than the column (< 1: how much smaller the table must be)
     onProgress = null, // (shown, total): pages are put on screen a few at a time; printing waits until all are there
     columnRule = false, // a thin line between the two columns
 }) {
@@ -142,13 +154,30 @@ export default function PagedLayout({
                     return;
                 }
                 const overflow = opts.some(o => o.scrollWidth > o.clientWidth + 1);
-                const wraps = opts.some(o => o.getBoundingClientRect().height > twoLines);
+                // (a picture is taller than two lines anyway: picture options stay two in a line)
+                const wraps = opts.some(o => !o.querySelector('img') && o.getBoundingClientRect().height > twoLines);
                 if (overflow || wraps) tight.push([el.getAttribute('data-opts'), cols >= 4 ? 2 : 1]);
             });
             // fewer per line: measure again once redrawn. A smaller font only (or one already at its smallest) does not hold up
             // the layout: the page is packed now and again when the smaller options are drawn
             if (tight.length) onOptionsOverflow(tight);
             if (tight.some(t => t.length === 2)) return;
+        }
+        // the same for a formula in the question's text or in a match table's cell: that question is drawn again with formulas
+        // that may wrap anywhere between their symbols, so nothing is printed over the next cell or column
+        if (onWideMath) {
+            const wide = [];
+            root.querySelectorAll('[data-mkey] .pq, [data-mkey] .pq-solpart').forEach(el => {
+                const over = !el.matches('.pq-wide') && [...el.querySelectorAll('.katex .base')].some(x => {
+                    const place = x.closest('td, .pq-stem, .pq-stmt > span, .pq-sol');
+                    return place && place.tagName !== 'TD' && x.getBoundingClientRect().right > place.getBoundingClientRect().right + 1;
+                });
+                const table = el.querySelector('.pq-match');
+                const room = table ? table.parentElement.getBoundingClientRect().width : 0;
+                const scale = table && !el.matches('.pq-tight') && table.getBoundingClientRect().width > room + 1 ? (room / table.getBoundingClientRect().width) * 0.97 : 1;
+                if (over || scale < 1) wide.push([el.closest('[data-mkey]').getAttribute('data-mkey'), scale]);
+            });
+            if (wide.length) { onWideMath(wide); return; }
         }
         const heights = {};
         const cuts = {};
@@ -174,7 +203,7 @@ export default function PagedLayout({
         if (sig === lastSig.current) return;
         lastSig.current = sig;
         setPages({ list, heights, topHeight, pics });
-    }, [blocks, pageHeight, twoCol, autoFit, fontSizePt, lineHeight]); // eslint-disable-line react-hooks/exhaustive-deps -- onOptionsOverflow only sets state
+    }, [blocks, pageHeight, twoCol, autoFit, fontSizePt, lineHeight]); // eslint-disable-line react-hooks/exhaustive-deps -- onOptionsOverflow and onWideMath only set state
 
     useLayoutEffect(() => {
         if (!allDrawn) return undefined;
@@ -203,6 +232,18 @@ export default function PagedLayout({
         return out;
     };
 
+    // Extra space between the questions of each column of a page that runs on to the next one, so that its columns end near
+    // the foot of the page instead of leaving the rest empty there.
+    const spreadOf = (p, pi, bi) => {
+        const bd = p.bands[bi];
+        const next = pages.list[pi + 1];
+        if (bi !== p.bands.length - 1 || !next || next.bands[0]?.head) return bd.cols.map(() => 0);
+        const headH = (x) => (x.head ? pages.heights[x.head.key] || 0 : 0);
+        const before = p.bands.slice(0, bi).reduce((n, x) => n + headH(x) + x.height, pi === 0 ? pages.topHeight : 0);
+        const room = pageHeight - before - headH(bd) - 2;
+        return bd.cols.map((c, ci) => (c.length > 1 ? Math.max(0, Math.min(MAX_SPREAD_MM * MM, (room - bd.colH[ci]) / (c.length - 1))) : 0));
+    };
+
     return (
         <>
             {/* invisible copy used only to measure every block at its printed width */}
@@ -226,7 +267,9 @@ export default function PagedLayout({
                     )}
                     <div style={{ height: `${PAGE.heightMm - PAGE.footerMm}mm`, overflow: 'hidden', position: 'relative', zIndex: 1 }}>
                         {pi === 0 && <div style={{ display: 'flow-root' }}>{top}</div>}
-                        {p.bands.map((bd, bi) => (
+                        {p.bands.map((bd, bi) => {
+                            const spread = spreadOf(p, pi, bi);
+                            return (
                             <Fragment key={bi}>
                                 {bd.head && <div style={{ display: 'flow-root' }}>{renderBlock(bd.head)}</div>}
                                 <div style={{ display: 'flex', gap: 0 }}>
@@ -240,23 +283,25 @@ export default function PagedLayout({
                                                 const room = pageHeight - (bd.head ? (pages.heights[bd.head.key] || 0) : 0) - (pi === 0 ? pages.topHeight : 0);
                                                 if (b.clip) {
                                                     // part of a question that runs on into the next column: the whole question, shown through a
-                                                    // window from one line break to the next (exactly as it was measured)
+                                                    // window from one line break to the next (exactly as it was measured, so under the key it was measured with:
+                                                    // what was found for that key, such as a smaller table, changes its height)
                                                     const [from, to] = b.clip;
                                                     return (
-                                                        <div key={b.key} style={{ height: `${to - from}px`, overflow: 'hidden' }}>
-                                                            <div style={{ display: 'flow-root', marginTop: `${-from}px` }}>{renderBlock({ ...b, part: undefined, clip: undefined }, extraFor(b, bIndex === 0))}</div>
+                                                        <div key={b.key} style={{ height: `${to - from}px`, overflow: 'hidden', ...(bIndex ? { marginTop: `${spread[ci]}px` } : {}) }}>
+                                                            <div style={{ display: 'flow-root', marginTop: `${-from}px` }}>{renderBlock({ ...b, key: b.key.replace(/(#head|#tail)+$/, ''), part: undefined, clip: undefined }, extraFor(b, bIndex === 0))}</div>
                                                         </div>
                                                     );
                                                 }
                                                 const bh = (pages.heights[b.key] || 0) - (b.fitPx || 0);
                                                 const zoom = bh > room && room > 0 ? Math.max(0.5, (room - 8) / bh) : 1;
-                                                return <div key={b.key} style={{ display: 'flow-root', ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b, bIndex === 0))}</div>;
+                                                return <div key={b.key} style={{ display: 'flow-root', ...(bIndex && spread[ci] ? { marginTop: `${spread[ci]}px` } : {}), ...(zoom < 1 ? { zoom } : {}) }}>{renderBlock(b, extraFor(b, bIndex === 0))}</div>;
                                             })}
                                         </div>
                                     ))}
                                 </div>
                             </Fragment>
-                        ))}
+                            );
+                        })}
                     </div>
                     <div className="sheet-foot" style={{ position: 'absolute', left: '11mm', right: '11mm', bottom: '10mm', textAlign: 'center', fontSize: '0.85em', zIndex: 1 }}>
                         {footer ? footer(pi + 1, pages.list.length) : `Page ${pi + 1} of ${pages.list.length}`}

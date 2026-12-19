@@ -1,6 +1,32 @@
 /**
+ * An ion's charge typed without braces ("Fe^2+", "SO_4^2-") gets them: Fe^{2+}. Only a real charge: it stands on an element
+ * symbol (or a "]") and nothing it could be added to follows. "x^3+ax", "A^2-4A" and "p^2+2pq" are sums: they were printed
+ * with the sign inside the power (reported 2026-12-19; some 7,800 places in the bank, where charges are stored as ^{2+}).
+ */
+export function braceIonCharges(eq) {
+    return eq.replace(/\^([0-9]+[+-])/g, (whole, charge, at) => {
+        const before = eq.slice(0, at);
+        const after = eq.slice(at + whole.length);
+        const onIon = /(?:(?:^|[^\\a-z])[A-Z][a-z]?|\])(?:_\{?[0-9]+\}?)?$/.test(before);
+        const ends = /^(?:$|[)\]},;:/]|\.(?![0-9])|\((?:aq|s|l|g)\)|\s*(?:$|[+=)\]}]|\|\||\\(?:to|rightarrow|longrightarrow|rightleftharpoons|rightleftarrows|xrightarrow)(?![a-zA-Z])|[a-z]{2,}))/.test(after);
+        return onIon && ends ? `^{${charge}}` : whole;
+    });
+}
+
+/**
+ * The opposite slip, stored in about 240 places of the bank: the sign of a sum closed into the power, "x^{2+}6x" for "x^2+6x",
+ * "[\ln x]^{2+}C". Taken out only where it cannot be a charge: on a variable (a small letter that is no part of an element, R, I_1, with or
+ * without an index) or a bracket without capital letters, with the next term directly after it.
+ */
+export function freeSumSigns(eq) {
+    const next = String.raw`(?=[A-Za-z0-9(]|\\(?!to\b|rightarrow|longrightarrow|rightleftharpoons|text|quad|qquad|mathrm|xrightarrow|right|end|[,;:! \\]))`;
+    const variable = String.raw`(?<![A-Z])[a-z](?:_(?:\w|\{\w+\}))?|[A-Z]x|(?<![A-Za-z])(?:R|I_\w)|(?<![\w.}\])^])[0-9]+|\\right[\])]|\\(?:sigma|alpha|beta|theta|omega|lambda|mu|phi|pi|rho)(?:_(?:\w|\{\w+\}))?|\([^()A-Z]*\)|\[[^[\]A-Z]*\]`;
+    return eq.replace(new RegExp(`(${variable})\\^\\{([0-9]+)([+-])\\}${next}`, 'g'), '$1^{$2}$3');
+}
+
+/**
  * STEP 4: Equation Normalization before passing to KaTeX
- * - convert ^([0-9]+[+-]) to ^{$1} (e.g. Li^2+ -> Li^{2+}, Fe^3+ -> Fe^{3+})
+ * - put braces round an ion's charge (Li^2+ -> Li^{2+}), see braceIonCharges
  * - replace √ with \surd
  * - replace × with \times
  * - replace ° with ^{\circ}
@@ -12,8 +38,7 @@ export function normalizeEquation(rawMath) {
     // Strip leading / trailing quotes or stray punctuation that break math mode
     eq = eq.replace(/^[\$'"`,;:]+/, '').replace(/[\$'"`,;:]+$/, '').trim();
 
-    // Fix exponent charges: ^([0-9]+[+-]) -> ^{$1}
-    eq = eq.replace(/\^([0-9]+[+-])/g, '^{$1}');
+    eq = freeSumSigns(braceIonCharges(eq));
 
     // \tag only works in display maths; in inline maths show the equation number as plain "(1)" instead of failing
     eq = eq.replace(/\\tag\*?\s*\{([^{}]*)\}/g, '\\quad(\\text{$1})');

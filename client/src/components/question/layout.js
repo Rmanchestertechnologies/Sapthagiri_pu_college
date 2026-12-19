@@ -460,10 +460,20 @@ export function isMatchCodeOption(opt) {
     return MATCH_CODE_RE.test(plain);
 }
 
+// Column I lettered p, q, r, s ("(p)–(ii), (q)–(i, iii)"): the table prints it as A, B, C, D
+const PQRS_LEFT_PART = /^\s*\(?\s*([p-tP-T])\s*\)?\s*(?:[-–—:→]|\\to|\\rightarrow|->)\s*\(?\s*((?:viii|vii|vi|iv|iii|ii|i|v|[1-8]|[a-eA-E])(?:\s*,\s*(?:viii|vii|vi|iv|iii|ii|i|v|[1-8]|[a-eA-E]))*)\s*\)?\s*\.?\s*$/i;
+
 export function harmonizeMatchCode(text) {
     if (typeof text !== 'string') return text;
     const cleaned = text.replace(/\$/g, '').trim();
     if (!cleaned) return text;
+    // (a comma inside brackets, "(q)–(i, iii)", belongs to one row)
+    const rows = cleaned.split(/\s*[,;]\s*(?![^()]*\))/).filter(Boolean);
+    const pqrs = rows.map(p => PQRS_LEFT_PART.exec(p));
+    if (rows.length >= 2 && pqrs.every(Boolean)) {
+        const num = (w) => (/^[1-8]$/.test(w) ? Number(w) : ROMAN_TO_NUMBER[w.toLowerCase()] || w.toLowerCase().charCodeAt(0) - 96);
+        return pqrs.map(m => `${String.fromCharCode(64 + PQRS_TO_NUMBER[m[1].toLowerCase()])}-(${m[2].split(/\s*,\s*/).map(num).join(', ')})`).join(', ');
+    }
     const parts = cleaned.split(/\s*[,;]\s*/).filter(Boolean);
     if (parts.length < 2) {
         if (!MAPPING_PART.test(cleaned)) return text;

@@ -110,14 +110,14 @@ button:not(:disabled):active { transform: scale(0.97); }
 .app-surface button.bg-gold.text-navy:not(.a4-print-document *, :disabled) { box-shadow: 0 10px 22px -12px rgba(99, 102, 241, 0.7); }
 
 /* tables: calm header, row hover, rounded container */
-.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *) { border-collapse: separate; border-spacing: 0; }
-.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *) thead th {
+.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *, .sheet *) { border-collapse: separate; border-spacing: 0; }
+.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *, .sheet *) thead th {
   background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
   border-bottom: 1px solid #e2e8f0;
 }
-.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *) tbody tr { transition: background-color 0.15s ease; }
-.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *) tbody tr:hover { background: #fbfaf5; }
-.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *) td { border-bottom: 1px solid #eef2f7; }
+.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *, .sheet *) tbody tr { transition: background-color 0.15s ease; }
+.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *, .sheet *) tbody tr:hover { background: #fbfaf5; }
+.app-surface table:not(.a4-print-document *, .a4-engine-wrapper *, .sheet *) td { border-bottom: 1px solid #eef2f7; }
 
 /* form controls: roomier, friendlier */
 .app-surface :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea):not(.a4-print-document *, .a4-engine-wrapper *) {

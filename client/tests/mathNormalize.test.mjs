@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import katex from 'katex';
-import { normalizeEquation, ensureMathDelimiters } from '../src/utils/mathNormalize.js';
+import { braceIonCharges, freeSumSigns, normalizeEquation, ensureMathDelimiters } from '../src/utils/mathNormalize.js';
 
 const R = String.raw;
 const render = (m) => katex.renderToString(normalizeEquation(m), { output: 'html', throwOnError: true });
@@ -47,4 +47,23 @@ test('a bare matrix outside any maths is still wrapped', () => {
 test('text with several maths spans and one bare matrix keeps every span intact', () => {
     const out = ensureMathDelimiters(R`If $x=1$ and \begin{bmatrix}1\end{bmatrix} then $y=2$`);
     assert.ok(out.includes('$x=1$') && out.includes('$y=2$'));
+});
+
+// Reported 2026-12-19: "y = x^3+ax" printed with the plus inside the power, as if it were an ion's charge
+test('a power followed by + or - stays a power; only an ion takes the sign as its charge', () => {
+    for (const m of ['y=x^3+ax', 'A^2-4A+3I=0', 'p^2+2pq+q^2=1', 'x^2-1', 'x^2-y^2', 'd_{x^2-y^2}', R`\left(\frac{a}{b}\right)^2+y^4`, 'A^2+B^2', '(x-1)^2+(y-2)^2=4', R`sp^3-sp`, R`\eta^6-C_6H_6`, '2^n-1', 'n=2l^2+1']) {
+        assert.equal(braceIonCharges(m), m, m);
+    }
+    assert.equal(braceIonCharges('Fe^2+'), 'Fe^{2+}');
+    assert.equal(braceIonCharges('SO_4^2-'), 'SO_4^{2-}');
+    assert.equal(braceIonCharges('[Fe(CN)_6]^4-'), '[Fe(CN)_6]^{4-}');
+    assert.equal(braceIonCharges(R`Cu^2+ + 2e^- \to Cu`), R`Cu^{2+} + 2e^- \to Cu`);
+    assert.equal(braceIonCharges('Cr_2O_7^2-+14H^+'), 'Cr_2O_7^{2-}+14H^+');
+    assert.equal(braceIonCharges('Zn^2+(aq)'), 'Zn^{2+}(aq)');
+});
+
+test('a sum sign stored inside the power is taken out, an ion keeps its charge', () => {
+    const out = { 'x^{2+}6x+25': 'x^{2}+6x+25', [R`[\ln(\tan x)]^{2+}C`]: R`[\ln(\tan x)]^{2}+C`, 'ax^{2+}bx': 'ax^{2}+bx', [R`\sigma_1^{2+}\sigma_2^2`]: R`\sigma_1^{2}+\sigma_2^2`, 'b^{2-}4ac': 'b^{2}-4ac', '(x-1)^{2+}1': '(x-1)^{2}+1', 'R^{2+}L^2': 'R^{2}+L^2', '2^{9-}1': '2^{9}-1' };
+    Object.entries(out).forEach(([a, b]) => assert.equal(freeSumSigns(a), b));
+    for (const ion of ['Fe^{2+}', 'Ca^{2+}SO_4^{2-}', 'Li^{7+}p', 'O_2^{2-}K', '[Cu(NH_3)_4]^{2+}SO_4', R`\text{Zn}^{2+}(aq)`, R`x^{2+}\to y`, 'x^{2+}']) assert.equal(freeSumSigns(ion), ion);
 });

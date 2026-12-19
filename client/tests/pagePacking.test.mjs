@@ -231,3 +231,16 @@ test('a question stays whole with the first lines of its solution, which carries
     assert.deepEqual(pages[0].bands[0].cols[0][2].clip, [0, 160]);
     assert.deepEqual(pages[1].bands[0].cols[0].map(x => x.key), ['s#tail']);
 });
+
+// Reported 2026-12-19: a question's text in one column and its options in the next, though keeping it whole left little empty
+test('a question is kept whole unless that leaves more than its allowed gap (more again for the next page)', () => {
+    const run = (room, twoCol) => {
+        const blocks = [item('a', 1000 - room), { ...item('b', 500), split: true, splitGapPx: 170, splitGapPagePx: 260 }];
+        return pack(blocks, { a: 1000 - room, b: 500 }, 0, 1000, twoCol, {}, { breaks: { b: [100, 200, 300] } }).flatMap(p => p.bands.flatMap(x => x.cols.flat())).map(x => x.key);
+    };
+    assert.deepEqual(run(220, false), ['a', 'b']); // the rest would be on the next page: 220 px empty is allowed
+    assert.deepEqual(run(280, false), ['a', 'b#head', 'b#tail']);
+    const three = [item('a', 800), { ...item('b', 500), split: true, splitGapPx: 170, splitGapPagePx: 260 }, item('c', 490), item('d', 900)];
+    const cols = pack(three, { a: 800, b: 500, c: 490, d: 900 }, 0, 1000, true, {}, { breaks: { b: [100, 200, 300] } })[0].bands[0].cols.map(c => c.map(x => x.key));
+    assert.deepEqual(cols[0], ['a', 'b#head']); // 200 px empty beside the next column is too much
+});

@@ -76,8 +76,9 @@ function Figure({ src, number, heightMm, maxWidthMm, overridePx, onRatio }) {
 // (a long question that continues in the next column is drawn whole and shown through two windows: PagedLayout.jsx)
 // the smallest an option is set to make a long formula fit its column (below that it would be hard to read)
 const MIN_OPT_SCALE = 0.7;
+const MIN_TABLE_SCALE = 0.65; // a match table with a very wide formula is set smaller down to this; past it the formula wraps
 
-const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, optScale }) {
+const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWidthMm, figPx, showAnswer, showSolution, showTags, fitCols, optScale, wide }) {
     const m = buildQuestionPreview(q);
     const [figRatio, setFigRatio] = useState(0); // the picture's shape once loaded (decides beside / below)
     const twoCol = ps.columns === 2;
@@ -115,7 +116,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
                 </div>
             )}
             {m.columns && (
-                <table className="pq-match">
+                <table className={`pq-match${[...m.columns.left, ...m.columns.right].some(c => hasImage(c.text)) ? ' imgs' : ''}`} style={wide && wide < 1 ? { fontSize: `${0.9 * Math.max(MIN_TABLE_SCALE, wide)}em` } : undefined}>
                     <colgroup><col className="pq-mlc" /><col /><col className="pq-mlc" /><col /></colgroup>
                     <thead><tr><th colSpan={2}>Column I{m.columns.leftTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.leftTitle})</span> : null}</th><th colSpan={2}>Column II{m.columns.rightTitle ? <span style={{ fontWeight: 400 }}> ({m.columns.rightTitle})</span> : null}</th></tr></thead>
                     <tbody>
@@ -134,7 +135,7 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
         </>
     );
     return (
-        <div className="pq" style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${padTop}mm 0 ${padBottom}mm` }}>
+        <div className={`pq${wide ? ' pq-wide' : ''}${wide && wide < MIN_TABLE_SCALE ? ' pq-tight' : ''}`} style={{ breakInside: 'avoid', pageBreakInside: 'avoid', padding: `${padTop}mm 0 ${padBottom}mm` }}>
             <div className="pq-row">
                 <span className="pq-no">{number}.</span>
                 <div className="pq-body">
@@ -175,9 +176,9 @@ const PrintQuestion = memo(function PrintQuestion({ q, number, marks, ps, colWid
 });
 
 /** One piece of a question's solution (in the Solutions view); the last piece carries the chapter and concept. */
-const SolutionPart = memo(function SolutionPart({ q, number, text, first, last }) {
+const SolutionPart = memo(function SolutionPart({ q, number, text, first, last, wide }) {
     return (
-        <div className={`pq-solpart${first ? ' first' : ''}${last ? ' last' : ''}`}>
+        <div className={`pq-solpart${first ? ' first' : ''}${last ? ' last' : ''}${wide ? ' pq-wide' : ''}`}>
             <div className="pq-row">
                 <span className="pq-no" aria-hidden style={{ visibility: 'hidden' }}>{number}.</span>
                 <div className="pq-body">
@@ -227,8 +228,11 @@ const PRINT_CSS = `
 /* Match table: the frame is drawn inside the table (separate borders, box-sizing), so no edge falls outside the question's
    box and gets clipped (the bottom and side lines went missing with border-collapse). A full grid: a line between every
    row and every column (labels in their own column), each cell drawing only its right and bottom line so none doubles. */
-.pq-match { width: 100%; box-sizing: border-box; border-collapse: separate; border-spacing: 0; border: 0.3mm solid #333; margin: 1mm 0 1.4mm; font-size: 0.9em; line-height: 1.3; table-layout: fixed; }
-.pq-match th, .pq-match td { border: 0; border-right: 0.25mm solid #333; border-bottom: 0.25mm solid #333; padding: 0.7mm 1.2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.pq-match { width: 100%; box-sizing: border-box; border-collapse: separate; border-spacing: 0; border: 0.3mm solid #333; margin: 1mm 0 1.4mm; font-size: 0.9em; line-height: 1.3; }
+.pq-match.imgs { table-layout: fixed; }
+.pq-match img { height: auto !important; max-height: 20mm !important; min-height: 0 !important; max-width: 100% !important; width: auto !important; }
+.pq-match .resizable-diagram-wrap { display: inline-block !important; margin: 0 !important; }
+.pq-match th, .pq-match td { border: 0; border-right: 0.25mm solid #333; border-bottom: 0.25mm solid #333; padding: 0.7mm 1.2mm; text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .pq-match th:last-child, .pq-match td:last-child { border-right: 0; }
 .pq-match tbody tr:last-child td { border-bottom: 0; }
 .pq-match th { background: #f1f1f1; font-weight: 700; }
@@ -238,11 +242,16 @@ const PRINT_CSS = `
 .pq-fig.side { margin: 0.5mm 0 1mm; flex-shrink: 0; }
 .pq-opts { display: grid; column-gap: 3mm; row-gap: 0.8mm; }
 .pq-opt { display: flex; gap: 1.4mm; align-items: baseline; min-width: 0; }
+/* stacked fractions in options must not touch the line above or below */
+.pq-opt:has(.mfrac) { padding: 0.7mm 0; }
 .pq-ol { flex-shrink: 0; font-weight: 600; min-width: 6.5mm; }
 .pq-ot { min-width: 0; overflow-wrap: anywhere; }
 /* last resort for a formula wider than the column even when set smaller (PrintPaper optScale): it may wrap between its
    symbols rather than draw into the next column. KaTeX keeps each piece between + = → on one line (nowrap on .base). */
 .pq-squeeze .katex .base { white-space: normal !important; width: auto !important; }
+/* (the same for a formula in the text or a match cell, see onWideMath) */
+.pq-wide :is(.pq-stem, .pq-stmt, .pq-sol) .katex .base, .pq-tight .pq-match .katex .base { white-space: normal !important; width: auto !important; }
+.pq-tight .pq-match { table-layout: fixed; }
 .pq-ot img { height: auto !important; max-height: 24mm !important; min-height: 12mm !important; max-width: 100% !important; width: auto !important; }
 .pq-ot .resizable-diagram-wrap { display: inline-block !important; margin: 0.5mm 0 !important; }
 .pq-key { margin-top: 1mm; }
@@ -255,7 +264,7 @@ const PRINT_CSS = `
 .pq-sol { margin-top: 1.2mm; padding: 1.2mm 2mm; border-left: 0.6mm solid #999; background: #fafafa; font-size: 0.93em; }
 .sec-head { text-align: center; font-weight: 700; letter-spacing: 0.08em; border-top: 0.4mm solid #000; border-bottom: 0.4mm solid #000; padding: 1.2mm 0; margin: 3mm 0 2mm; break-after: avoid; }
 .sec-sub { text-align: center; font-size: 0.9em; margin: -1mm 0 2mm; }
-.key-table { width: 100%; border-collapse: collapse; margin-bottom: 4mm; table-layout: fixed; }
+.key-table { break-inside: avoid; width: 100%; border-collapse: collapse; margin-bottom: 4mm; table-layout: fixed; }
 .key-table td { border: 0.3mm solid #555; padding: 1mm 1mm; text-align: center; font-size: 0.95em; overflow-wrap: anywhere; }
 .key-table td.k-no { background: #f1f1f1; font-weight: 700; }
 @media print {
@@ -263,7 +272,17 @@ const PRINT_CSS = `
   html, body { background: #fff !important; }
   .print-wrap { padding: 0 !important; background: #fff !important; display: block !important; }
   .sheet { box-shadow: none !important; width: auto !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; }
-  .sheet-page { width: 188mm !important; height: 270mm !important; break-after: page; page-break-after: always; content-visibility: visible !important; }
+  /* One sheet = one printed page, whatever paper or margins are chosen in the print dialog. A sheet is 188 x 270 mm (A4 inside
+     our margins). With wider margins or smaller paper the end of every sheet spilled onto a page of its own (a 10-page paper
+     came out as 20). 100vh x 100vw is the space inside the chosen margins; tan(atan2(a, b)) is a / b as a plain number: the
+     sheet is drawn just small enough to fit. With margins "None" it keeps its own margins (--pad) instead of touching the edge. */
+  .sheet-page {
+    --pad: clamp(0mm, (100vh - 272mm) / 2, 12mm);
+    box-sizing: border-box; width: 188mm !important; height: calc(270mm + var(--pad)) !important; padding-top: var(--pad) !important; margin: 0 auto !important;
+    break-after: page; page-break-after: always; break-inside: avoid; content-visibility: visible !important;
+    zoom: min(1, tan(atan2(100vh - 1mm, 270mm)), tan(atan2(100vw, 188mm)));
+  }
+  .sheet-key { padding: clamp(0mm, (100vh - 272mm) / 2, 12mm) clamp(0mm, (100vw - 188mm) / 2, 11mm) !important; }
   .sheet-page:last-child { break-after: auto; page-break-after: auto; }
   .sheet-foot { left: 0 !important; right: 0 !important; bottom: 0 !important; }
   /* the invisible measuring copy must not add blank pages at the end */
@@ -294,7 +313,13 @@ export default function PrintPaper({ source = null }) {
     // MIN_OPT_SCALE; 0 = at MIN_OPT_SCALE and allowed to wrap inside the formula)
     const [optScale, setOptScale] = useState({});
     const widthKey = ps ? JSON.stringify([ps.fontSize, ps.font, ps.columns, ps.optionsPerLine, ps.labels, ps.lineHeight]) : '';
-    useEffect(() => { setOptFit({}); setOptScale({}); }, [widthKey]);
+    const [wideKeys, setWideKeys] = useState({}); // block key -> scale of its match table (1 = only its formulas may wrap), see PagedLayout
+    const onWideMath = (found) => setWideKeys(prev => { // (a table measured again, with its fonts loaded, may need to be smaller still)
+        const next = { ...prev };
+        found.forEach(([k, scale]) => { next[k] = (prev[k] || 1) * scale; });
+        return next;
+    });
+    useEffect(() => { setOptFit({}); setOptScale({}); setWideKeys({}); }, [widthKey]);
     const onOptionsOverflow = (list) => {
         setOptFit(prev => {
             const next = { ...prev };
@@ -386,6 +411,8 @@ export default function PrintPaper({ source = null }) {
     const view = ps?.view || 'paper';
     const newPagePerSubject = Boolean(ps?.subjectNewPage);
     // a long question may continue in the next column (its options there) instead of leaving a big gap; off = keep whole
+    const splitGapPx = 45 * (96 / 25.4); // a question is cut only when keeping it whole would leave more than 45 mm empty
+    const splitGapPagePx = 70 * (96 / 25.4); // ... or 70 mm when the rest would be on the next page
     const splitOk = ps ? ps.splitQuestions !== false : true;
     // the paper as a list of blocks for the page layout: a heading per subject, then its questions
     const blocks = useMemo(() => {
@@ -397,7 +424,7 @@ export default function PrintPaper({ source = null }) {
                 // Solutions: the question, then its solution in pieces that can run on into the next column / page (a long
                 // worked solution no longer has to fit on one page). The first piece stays with its question.
                 const parts = view === 'solutions' ? splitSolution(buildQuestionPreview(q)?.solution || '') : [];
-                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0, split: splitOk });
+                out.push({ key: `${qid(q)}-${view}-${setName}`, kind: 'item', q, number, marks: s.marks, hasParts: parts.length > 0, keepWithNext: parts.length > 0, split: splitOk, splitGapPx, splitGapPagePx });
                 // (a long piece of a solution may carry on in the next column too, cut between two lines)
                 parts.forEach((text, pi) => out.push({ key: `${qid(q)}-sol${pi}-${setName}`, kind: 'item', solutionOf: q, number, text, first: pi === 0, last: pi === parts.length - 1, split: splitOk }));
             });
@@ -440,8 +467,8 @@ export default function PrintPaper({ source = null }) {
             );
         }
         if (b.note) return <div className="sec-sub" style={{ fontWeight: 700, margin: '1mm 0' }}>{b.note}</div>;
-        if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} />;
-        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} fitCols={optFit[qid(b.q)]} optScale={optScale[qid(b.q)]} />;
+        if (b.solutionOf) return <SolutionPart q={b.solutionOf} number={b.number} text={b.text} first={b.first} last={b.last} wide={wideKeys[b.key]} />;
+        return <PrintQuestion q={b.q} number={b.number} marks={b.marks} ps={ps} colWidthMm={colWidthMm} figPx={extra?.figPx} showAnswer={showAnswer} showSolution={showSolution && !b.hasParts} showTags={showSolution && !b.hasParts} fitCols={optFit[qid(b.q)]} optScale={optScale[qid(b.q)]} wide={wideKeys[b.key]} />;
     };
 
     const header = (
@@ -477,7 +504,7 @@ export default function PrintPaper({ source = null }) {
 
     const watermark = ps.watermark ? { src: LOGO, opacity: ps.watermarkOpacity / 100, scale: ps.watermarkSize / 100 } : null;
     // anything besides the blocks themselves that changes their heights
-    const layoutKey = JSON.stringify([optFit, optScale, ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
+    const layoutKey = JSON.stringify([optFit, optScale, wideKeys, ps.showInstructions, ps.columns, ps.optionsPerLine, ps.labels, ps.figure, ps.figureSize, ps.gap, ps.showMarks, ps.autoFit]);
 
     return (
         <div className="min-h-screen bg-slate-100">
@@ -539,6 +566,7 @@ export default function PrintPaper({ source = null }) {
                             fontFamily={fontCss}
                             renderBlock={renderBlock}
                             onOptionsOverflow={onOptionsOverflow}
+                            onWideMath={onWideMath}
                             columnRule={Boolean(ps.columnRule)}
                             onProgress={(shown, totalPages) => setProgress({ shown, total: totalPages })}
                             layoutKey={layoutKey}

@@ -120,9 +120,49 @@ export function stripOuterBraces(math) {
     }
 }
 
+/**
+ * A reaction written inside one \mathrm{...} ("\mathrm{N_2 + 3H_2 \rightleftharpoons 2NH_3}") is one unbreakable box too: it ran
+ * over the next cell of a match table. The group is closed and opened again around every + = and arrow between its parts
+ * ("\mathrm{N_2} + \mathrm{3H_2} \rightleftharpoons ..."): it prints the same and can wrap there.
+ */
+export function splitRomanGroups(math) {
+    if (!math.includes('\\mathrm{') || /\\left|\\begin|\\middle|&|\\\\/.test(math)) return math;
+    const SEP = /^(?:[+=]|\\(?:rightleftharpoons|longrightarrow|longleftarrow|rightarrow|leftarrow|leftrightarrow|to|Rightarrow|Leftrightarrow|rightleftarrows)(?![A-Za-z]))/;
+    let out = '';
+    let depth = 0;
+    for (let i = 0; i < math.length; i++) {
+        if (depth === 0 && math.startsWith('\\mathrm{', i) && !/[\^_]\s*$/.test(out)) {
+            // the group and the places at its own level where it can be opened
+            const parts = []; let cur = ''; let d = 0; let sq = 0; let j = i + 8;
+            for (; j < math.length; j++) {
+                const c = math[j];
+                if (c === '}' && d === 0) break;
+                const sep = d === 0 && sq === 0 && !/[\^_]\s*$/.test(cur) && math.slice(j).match(SEP);
+                if (sep) { parts.push(cur, sep[0]); cur = ''; j += sep[0].length - 1; continue; }
+                if (c === '\\') { cur += c + (math[j + 1] || ''); j++; continue; }
+                if (c === '{') d++; else if (c === '}') d--;
+                else if (c === '[') sq++; else if (c === ']') sq--; // "\xrightarrow[T=5]{}": a label is never cut
+                cur += c;
+            }
+            parts.push(cur);
+            // (a group carrying a power or index as a whole stays whole)
+            if (j < math.length && parts.length > 1 && !/^\s*[\^_']/.test(math.slice(j + 1))) {
+                out += parts.map((p, k) => (k % 2 ? ` ${p} ` : (p.trim() ? `\\mathrm{${p}}` : '{}'))).join('');
+            } else out += math.slice(i, j + 1);
+            i = j;
+            continue;
+        }
+        const c = math[i];
+        if (c === '\\') { out += c + (math[i + 1] || ''); i++; continue; }
+        if (c === '{') depth++; else if (c === '}') depth--;
+        out += c;
+    }
+    return out;
+}
+
 function safeRenderKatex(rawMath, displayMode = false) {
     if (!rawMath) return '';
-    const math = stripOuterBraces(normalizeEquation(rawMath));
+    const math = splitRomanGroups(stripOuterBraces(normalizeEquation(rawMath)));
 
     // A display line ($$...$$) is set in display style but as inline maths inside its own centred line, so a line wider than
     // the column (a printed column is narrow) wraps after "=", "+", "→" ... like text instead of being cut off behind a
@@ -232,7 +272,8 @@ export function processMathOnly(text) {
     // wrap each power / subscript term. A bare ^ / _ takes a number or ONE letter, as LaTeX does ("x^ny" is x to the n, then y).
     result = result.split(BLOCK).map((chunk, i) => (i % 2 === 1 ? chunk : chunk.replace(
         /(?:\((?:[^()]|\([^()]*\)){1,40}\)|\[[^[\]$\n]{1,40}\]|[A-Za-z0-9.Ͱ-Ͽ√°]+)(?:[\^_](?:\{(?:[^{}]|\{[^{}]*\})+\}|-?[0-9]+(?:\.[0-9]+)?(?![A-Za-z_])|[A-Za-z](?![A-Za-z0-9_])|[+-](?![A-Za-z0-9({\\])))+/g,
-        (term) => saveMath(term, false),
+        // ("4^0.4", "10^12", "T^-2": the whole number is the power, LaTeX would raise only its first character)
+        (term) => saveMath(term.replace(/([\^_])(-?[0-9]+(?:\.[0-9]+)?)/g, '$1{$2}'), false),
     ))).join('');
 
     // Render naked LaTeX math commands only in remaining plain text

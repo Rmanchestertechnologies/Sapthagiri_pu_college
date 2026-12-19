@@ -20,3 +20,9 @@ test('the damaged OCR forms are still repaired', () => {
     assert.match(cleanQuestionText('measured in fracHz,} units'), /Hz,/);
     assert.ok(!cleanQuestionText('a current of 1 fracA} flows').includes('frac'));
 });
+
+test('a cut-off "Question:" label and a lone last bracket are not printed', () => {
+    assert.equal(cleanQuestionText('uestion:\nFind $x$.').trim(), 'Find $x$.');
+    assert.equal(cleanQuestionText('then the value is____\n(').trim(), 'then the value is____');
+    assert.equal(cleanQuestionText('Which question: first or last?').trim(), 'Which question: first or last?');
+});

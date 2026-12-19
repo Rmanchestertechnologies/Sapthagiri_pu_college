@@ -8,12 +8,34 @@
  */
 const katex = require('katex');
 
+/** Port of the client's braceIonCharges: braces round an ion's charge (Fe^2+), never round "x^2+1". */
+function braceIonCharges(eq) {
+    return eq.replace(/\^([0-9]+[+-])/g, (whole, charge, at) => {
+        const before = eq.slice(0, at);
+        const after = eq.slice(at + whole.length);
+        const onIon = /(?:(?:^|[^\\a-z])[A-Z][a-z]?|\])(?:_\{?[0-9]+\}?)?$/.test(before);
+        const ends = /^(?:$|[)\]},;:/]|\.(?![0-9])|\((?:aq|s|l|g)\)|\s*(?:$|[+=)\]}]|\|\||\\(?:to|rightarrow|longrightarrow|rightleftharpoons|rightleftarrows|xrightarrow)(?![a-zA-Z])|[a-z]{2,}))/.test(after);
+        return onIon && ends ? `^{${charge}}` : whole;
+    });
+}
+
+/**
+ * The opposite slip, stored in about 240 places of the bank: the sign of a sum closed into the power, "x^{2+}6x" for "x^2+6x",
+ * "[\ln x]^{2+}C". Taken out only where it cannot be a charge: on a variable (a small letter that is no part of an element, R, I_1, with or
+ * without an index) or a bracket without capital letters, with the next term directly after it.
+ */
+function freeSumSigns(eq) {
+    const next = String.raw`(?=[A-Za-z0-9(]|\\(?!to\b|rightarrow|longrightarrow|rightleftharpoons|text|quad|qquad|mathrm|xrightarrow|right|end|[,;:! \\]))`;
+    const variable = String.raw`(?<![A-Z])[a-z](?:_(?:\w|\{\w+\}))?|[A-Z]x|(?<![A-Za-z])(?:R|I_\w)|(?<![\w.}\])^])[0-9]+|\\right[\])]|\\(?:sigma|alpha|beta|theta|omega|lambda|mu|phi|pi|rho)(?:_(?:\w|\{\w+\}))?|\([^()A-Z]*\)|\[[^[\]A-Z]*\]`;
+    return eq.replace(new RegExp(`(${variable})\\^\\{([0-9]+)([+-])\\}${next}`, 'g'), '$1^{$2}$3');
+}
+
 /** Port of the client's normalizeEquation (keep in step with client/src/utils/mathNormalize.js). */
 function normalizeEquation(rawMath) {
     if (!rawMath) return '';
     let eq = String(rawMath).trim();
     eq = eq.replace(/^[$'"`,;:]+/, '').replace(/[$'"`,;:]+$/, '').trim();
-    eq = eq.replace(/\^([0-9]+[+-])/g, '^{$1}');
+    eq = freeSumSigns(braceIonCharges(eq));
     eq = eq.replace(/\\tag\*?\s*\{([^{}]*)\}/g, '\\quad(\\text{$1})');
     eq = eq.replace(/\\text\{([^{}]*)\}/g, (whole, inner) => {
         if (!/\\[a-zA-Z]+/.test(inner)) return whole;

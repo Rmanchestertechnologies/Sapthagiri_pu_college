@@ -5,6 +5,9 @@
  * cuts (optional): block key -> px the block can lose by drawing its picture smaller. A block that is a little too tall for
  * the room left is placed anyway with a smaller picture (it is returned as { ...block, fitPx }) instead of leaving the rest
  * of the column empty.
+ * block.splitGapPx (optional): a `split` block is kept whole unless that would leave more than this many px empty (a question
+ * with its options in another column is hard to read, so it is cut only when the gap would be really large).
+ * block.splitGapPagePx: the same when the rest would go to the next page, which is worse still.
  */
 export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, { minSplitPx = 90, breaks = {} } = {}) {
     const nCols = twoCol ? 2 : 1;
@@ -17,6 +20,7 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, 
         const first = (breaks[nb.key] || []).find(y => y >= minSplitPx / 2 && h(nb) - y >= minSplitPx / 2);
         return first === undefined ? h(nb) : Math.min(h(nb), Math.max(first, minSplitPx));
     };
+    const splitGap = (b, toNextPage) => (toNextPage && b.splitGapPagePx) || b.splitGapPx || 0;
     const pages = [];
     let page = { bands: [], used: topHeight, fresh: !topHeight };
     let band = null;
@@ -39,6 +43,11 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, 
             const total = items.reduce((n, b) => n + h(b), 0);
             // the columns as they are now are the fallback, so evening out never makes the band taller
             let best = { k: -1, max: Math.max(...band.colH) }; let left = 0;
+            // the best height with every question whole: a cut has to save more than the question's splitGapPx over it
+            let wholeMax = Infinity;
+            for (let k = 0, sum = 0; k <= items.length; k++) { wholeMax = Math.min(wholeMax, Math.max(sum, total - sum)); if (k < items.length) sum += h(items[k]); }
+            const bandRoom = pageHeight - page.used;
+            if (wholeMax > bandRoom) wholeMax = Infinity; // whole questions do not fit here at all
             for (let k = 0; k <= items.length; k++) {
                 const max = Math.max(left, total - left);
                 if (max < best.max - 0.5) best = { k, max };
@@ -48,7 +57,7 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, 
                     if (b.split && !b.clip && !b.fitPx) {
                         (breaks[b.key] || []).filter(y => y >= minSplitPx / 2 && full - y >= minSplitPx / 2).forEach(y => {
                             const m = Math.max(left + y, total - left - y);
-                            if (m < best.max - 0.5) best = { k, max: m, cutAt: y };
+                            if (m < Math.min(best.max, wholeMax - splitGap(b)) - 0.5) best = { k, max: m, cutAt: y };
                         });
                     }
                     left += full;
@@ -92,7 +101,7 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, 
             const left = pageHeight - page.used - h(b);
             const keep = next && next.keepWithNext && blocks[i + 2] ? startOf(blocks[i + 2]) : 0;
             let fits = !next || h(next) + keep <= left;
-            if (!fits && next.split && left >= minSplitPx) {
+            if (!fits && next.split && left >= Math.max(minSplitPx, splitGap(next, nCols === 1))) {
                 fits = (breaks[next.key] || []).some(y => y >= minSplitPx / 2 && y <= left && h(next) - y >= minSplitPx / 2
                     && (nCols === 1 || h(next) - y + keep <= left));
             }
@@ -114,7 +123,7 @@ export function pack(blocks, heights, topHeight, pageHeight, twoCol, cuts = {}, 
         // it); from the last column it goes to the next page
         const nextColRoom = band.col < nCols - 1 ? avail - band.colH[band.col + 1] : Infinity;
         const keepH = b.keepWithNext && following() ? startOf(following()) : 0;
-        const cutAt = b.split && !pending && room >= minSplitPx
+        const cutAt = b.split && !pending && room >= Math.max(minSplitPx, splitGap(b, band.col === nCols - 1))
             ? (breaks[b.key] || []).filter(y => y <= room && y >= minSplitPx / 2 && full - y >= minSplitPx / 2 && full - y + keepH <= nextColRoom).pop()
             : undefined;
         if (band.colH[band.col] + need <= avail || freshPage) {
