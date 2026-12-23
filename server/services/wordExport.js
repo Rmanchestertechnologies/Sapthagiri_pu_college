@@ -302,6 +302,18 @@ function repairBrokenLatexFraction(str) {
 /**
  * Robust Match the Following parser
  */
+/**
+ * Columns written as one LaTeX table ($$\begin{array}{|l|l|l|} \hline \text{Column-I} & \text{Column-II} & ... \end{array}$$)
+ * cannot be cut into match rows: the cut fell at the words "Column-I" / "Column-II" and printed "} &", "text{", "hline" in
+ * the cells. True when the text holds such a table and no line outside the maths starts with a column heading.
+ */
+function columnsInLatexTable(text) {
+    const s = String(text || '');
+    if (!/\\begin\{(?:array|tabular)\}/.test(s)) return false;
+    const outside = s.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^$]*\$/g, ' ');
+    return !/(?:^|\n)\s*(?:\*\*)?(?:Column|List)\s*[-:]?\s*(?:I|1|A)\b/i.test(outside);
+}
+
 function parseMatchFromText(q) {
     if (Array.isArray(q.matchPairs) && q.matchPairs.length > 0) {
         return { introText: cleanQuestionText(q.questionText || q.question || ''), pairs: q.matchPairs };
@@ -317,6 +329,9 @@ function parseMatchFromText(q) {
         }
         return { introText: cleanQuestionText(q.questionText || q.question || ''), pairs };
     }
+    // a table of columns written in LaTeX is shown whole (as an ordinary question), never cut into rows
+    if (columnsInLatexTable(q.questionText || q.question || '')) return { introText: cleanQuestionText(q.questionText || q.question || ''), pairs: [] };
+
     let txt = cleanQuestionText(q.questionText || q.question || '');
     if (!txt) return { introText: '', pairs: [] };
 
@@ -1284,6 +1299,7 @@ async function generatePaperDoc(paper, template = null) {
 module.exports = {
     generatePaperDoc,
     parseMatchFromText,
+    columnsInLatexTable,
     latexToEditableText,
     cleanQuestionText
 };

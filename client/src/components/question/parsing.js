@@ -248,6 +248,18 @@ function pairsFromLists(left, right) {
     return { pairs, titles: { left: leftTitle, right: rightTitle } };
 }
 
+/**
+ * Columns written as one LaTeX table ($$\begin{array}{|l|l|l|} \hline \text{Column-I} & \text{Column-II} & ... \end{array}$$)
+ * cannot be cut into match rows: the cut fell at the words "Column-I" / "Column-II" and printed "} &", "text{", "hline" in
+ * the cells. True when the text holds such a table and no line outside the maths starts with a column heading.
+ */
+export function columnsInLatexTable(text) {
+    const s = String(text || '');
+    if (!/\\begin\{(?:array|tabular)\}/.test(s)) return false;
+    const outside = s.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^$]*\$/g, ' ');
+    return !/(?:^|\n)\s*(?:\*\*)?(?:Column|List)\s*[-:]?\s*(?:I|1|A)\b/i.test(outside);
+}
+
 /** Parse match the following from text when matchPairs array is empty */
 export function parseMatchFromText(q) {
     let rawText = q.questionText || q.question || '';
@@ -282,6 +294,9 @@ export function parseMatchFromText(q) {
             titles,
         };
     }
+
+    // a table of columns written in LaTeX is shown whole (as an ordinary question), never cut into rows
+    if (columnsInLatexTable(rawText)) return { introText: cleanQuestionText(rawText), pairs: [] };
 
     let txt = cleanQuestionText(rawText);
     if (!txt) return { introText: '', pairs: [] };
